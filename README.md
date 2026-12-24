@@ -1,0 +1,49 @@
+# Kirjainseikkailu
+
+Suomen kirjainten ja äänteiden harjoittelupeli lapselle. Mobiili/Android ensin, toimii selaimessa ja asentuu kotinäytölle (PWA). Ei palvelinta: kaikki tallentuu laitteelle.
+
+Täysi speksi: [SPEC.md](SPEC.md).
+
+## Mitä on valmiina (v0.1)
+
+- **Merirosvo ja ilmapallot:** äänne kuuluu → valitse oikea kirjain → ilmapallo poksahtaa. Väärä vastaus ei poksahda (ei rangaistusta); toisen virheen jälkeen oikea vastaus näytetään.
+- **Kuuntele uudelleen** -nappi aina näkyvissä + valinnainen automaattitoisto 9 s välein.
+- **Kirjainten valinta päälle/pois** (⚙️, pidä pohjassa ~1 s). Valittuja kirjaimia kysytään ja vain niistä arvotaan väärät vaihtoehdot.
+- **Ei jumiutumista:** sama kirjain ei toistu peräkkäin, enintään 2 kertaa / 10 kysymyksen kierros, väärin mennyt kirjain palaa vasta ≥3 kysymyksen päästä ja vain kerran (testattu: `npm test`).
+- **Äänitys suoraan puhelimella** (⚙️ → Äänet) tai tiedoston tuonti. Äänitteet tallentuvat IndexedDB:hen.
+- **Oma hahmo:** timantit → kauppa → 26 hassua esinettä, sovitus ennen ostoa, satunnainen asu, väri.
+- **Tilastot** kirjaimittain + yleisimmät sekaannukset (esim. M↔N).
+- **Varmuuskopio** (vienti/tuonti JSON, sisältää äänitteet), offline-tuki.
+
+Puuttuu vielä: muut teemat (omenat, pahis, joulu…), piirtäminen, karttaseikkailu, tavut, pienet kirjaimet.
+
+## Kehitys
+
+```bash
+npm install
+npm run dev      # http://localhost:5173 (--host: näkyy puhelimelle samassa verkossa)
+npm test         # kirjainvalinnan yksikkötestit
+npm run build    # tuotantobuild kansioon dist/
+```
+
+> Mikrofoni toimii vain **HTTPS:llä tai localhostissa**. Puhelimella testatessa käytä GitHub Pagesia (alla) tai `chrome://inspect` -porttiohjausta.
+
+## Julkaisu Androidille (GitHub Pages)
+
+1. Luo GitHub-repo ja pushaa tämä projekti (`main`-haara).
+2. Repo → Settings → Pages → Source: **GitHub Actions**.
+3. `.github/workflows/pages.yml` rakentaa ja julkaisee automaattisesti jokaisesta pushista.
+4. Avaa `https://<käyttäjä>.github.io/<repo>/` puhelimen Chromessa → valikko ⋮ → **Asenna sovellus**.
+5. Mene ⚙️ (pidä pohjassa) → **Äänet** ja äänitä kirjaimet.
+
+> Huom: äänitteet ja edistyminen ovat *laitekohtaisia*. Ota silloin tällöin varmuuskopio (⚙️ → Muut → Vie).
+
+## Rakenne
+
+```
+src/selector.ts   kirjaimen valinta (painotus + kovat rajat)  ← testattu
+src/state.ts      tallennus (localStorage), tilastot
+src/audio.ts      äänitys/toisto (IndexedDB), äänitehosteet
+src/avatar.ts     hahmo + esinekatalogi (ITEMS) – lisää esine lisäämällä rivi
+src/main.ts       näkymät ja pelin kulku
+```
