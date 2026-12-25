@@ -15,6 +15,8 @@ export interface Settings {
   roundSize: number;
   similar: boolean;
   autoReplay: boolean;
+  hints: boolean; // vihjenappi: äänteen vihjeenä sana (tai päinvastoin)
+  promptMode: 'phoneme' | 'mixed' | 'word'; // alkaako kysymys äänteellä, sanalla vai vuorotellen
 }
 
 export interface State {
@@ -22,6 +24,8 @@ export interface State {
   settings: Settings;
   stats: Record<string, Stat>;
   gems: number;
+  rockets: number; // ostetut ilotulitusraketit
+  words: Record<string, string>; // kirjaimen esimerkkisana tekstinä (vain vanhemmalle muistiksi)
   avatar: { base: string; owned: string[]; equipped: Equipped };
 }
 
@@ -29,9 +33,11 @@ const KEY = 'kirjainseikkailu-v1';
 
 const defaults = (): State => ({
   version: 1,
-  settings: { enabled: [...CORE], optionCount: 3, roundSize: 10, similar: false, autoReplay: true },
+  settings: { enabled: [...CORE], optionCount: 3, roundSize: 10, similar: false, autoReplay: true, hints: true, promptMode: 'phoneme' },
   stats: {},
   gems: 0,
+  rockets: 0,
+  words: {},
   avatar: { base: 'brown', owned: [], equipped: emptyEquipped() },
 });
 
@@ -43,6 +49,7 @@ function merge(saved: Partial<State> | null): State {
     ...saved,
     version: 1,
     settings: { ...d.settings, ...saved.settings },
+    words: { ...d.words, ...saved.words },
     avatar: {
       ...d.avatar,
       ...saved.avatar,

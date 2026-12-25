@@ -59,6 +59,7 @@ export async function deleteClip(l: string) {
 }
 
 let current: HTMLAudioElement | null = null;
+let fxEl: HTMLAudioElement | null = null;
 
 export function stopAudio() {
   current?.pause();
@@ -66,22 +67,39 @@ export function stopAudio() {
   window.speechSynthesis?.cancel();
 }
 
-export async function playLetter(l: string): Promise<void> {
-  stopAudio();
-  let url = urls.get(l);
-  if (!url) {
-    const blob = clipKeys.has(l) ? await getClip(l).catch(() => undefined) : undefined;
+// Avaimet: kirjain ("A") = äänne, "w:A" = esimerkkisana, "sfx:ok|wrong|done" = omat tehosteäänet
+export const wordKey = (l: string) => 'w:' + l;
+export const fxKey = (name: string) => 'sfx:' + name;
+
+async function urlFor(key: string): Promise<string | undefined> {
+  let url = urls.get(key);
+  if (!url && clipKeys.has(key)) {
+    const blob = await getClip(key).catch(() => undefined);
     if (blob) {
       url = URL.createObjectURL(blob);
-      urls.set(l, url);
+      urls.set(key, url);
     }
   }
-  if (url) {
-    const a = new Audio(url);
-    current = a;
-    await a.play().catch(() => undefined);
-    return;
+  return url;
+}
+
+/** Soittaa tallenteen. channel 'fx' ei keskeytä puhetta. Palauttaa false, jos tallennetta ei ole. */
+export async function playKey(key: string, channel: 'main' | 'fx' = 'main'): Promise<boolean> {
+  if (channel === 'main') stopAudio();
+  const url = await urlFor(key);
+  if (!url) return false;
+  const a = new Audio(url);
+  if (channel === 'main') current = a;
+  else {
+    fxEl?.pause();
+    fxEl = a;
   }
+  await a.play().catch(() => undefined);
+  return true;
+}
+
+export async function playLetter(l: string): Promise<void> {
+  if (await playKey(l)) return;
   // Varaääni
   if ('speechSynthesis' in window) {
     const u = new SpeechSynthesisUtterance(l.toLowerCase());
@@ -89,6 +107,14 @@ export async function playLetter(l: string): Promise<void> {
     u.rate = 0.7;
     window.speechSynthesis.speak(u);
   }
+}
+
+export const playWord = (l: string) => playKey(wordKey(l));
+
+/** Omat palauteäänet: jos käyttäjä on äänittänyt, soitetaan se, muuten oletus. */
+export function playFx(name: 'ok' | 'wrong' | 'done', fallback?: () => void) {
+  if (clipKeys.has(fxKey(name))) void playKey(fxKey(name), 'fx');
+  else fallback?.();
 }
 
 export interface Recording {
@@ -124,6 +150,7 @@ let ctx: AudioContext | null = null;
 function tone(freq: number, dur: number, start = 0, type: OscillatorType = 'sine', endFreq?: number, vol = 0.18) {
   try {
     ctx ??= new AudioContext();
+    void ctx.resume();
     const t = ctx.currentTime + start;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
@@ -139,7 +166,34 @@ function tone(freq: number, dur: number, start = 0, type: OscillatorType = 'sine
     /* hiljaa */
   }
 }
+function noise(dur: number, vol = 0.3, start = 0) {
+  try {
+    ctx ??= new AudioContext();
+    void ctx.resume();
+    const n = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    src.buffer = buf;
+    src.connect(g).connect(ctx.destination);
+    src.start(ctx.currentTime + start);
+  } catch {
+    /* hiljaa */
+  }
+}
 export const sfx = {
+  splash: () => {
+    noise(0.7, 0.28);
+    tone(420, 0.35, 0, 'triangle', 90, 0.18);
+  },
+  whistle: () => tone(320, 0.8, 0, 'sine', 1500, 0.05),
+  boom: () => {
+    noise(0.9, 0.32);
+    tone(110, 0.5, 0, 'sine', 40, 0.3);
+  },
   pop: () => tone(700, 0.12, 0, 'triangle', 120, 0.25),
   ok: () => [523, 659, 784].forEach((f, i) => tone(f, 0.18, i * 0.09)),
   buy: () => [659, 784, 988, 1319].forEach((f, i) => tone(f, 0.15, i * 0.07, 'square', undefined, 0.08)),

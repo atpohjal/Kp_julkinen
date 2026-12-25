@@ -1,0 +1,88 @@
+// Kenttien grafiikka (SVG). Jokainen teema on vain visuaalinen "skin" samalle kysymyslogiikalle.
+import { avatarSvg, type AvatarView } from './avatar';
+
+export type Theme = 'pirate' | 'snow';
+
+const BALLOON_COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', '#ec407a', '#00acc1'];
+
+export function pirateSvg(n: number) {
+  let b = '';
+  for (let i = 0; i < n; i++) {
+    const a = ((-68 + 136 * (n === 1 ? 0.5 : i / (n - 1))) * Math.PI) / 180;
+    const R = i % 2 ? 84 : 116;
+    const x = 150 + R * Math.sin(a);
+    const y = 160 - R * Math.cos(a);
+    b += `<g class="balloon" id="bl${i}">
+      <line x1="150" y1="178" x2="${x.toFixed(1)}" y2="${(y + 25).toFixed(1)}" stroke="#78909c" stroke-width="2"/>
+      <ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="20" ry="25" fill="${BALLOON_COLORS[i % BALLOON_COLORS.length]}"/>
+      <ellipse cx="${(x - 6).toFixed(1)}" cy="${(y - 8).toFixed(1)}" rx="5" ry="8" fill="#fff" opacity=".4"/>
+    </g>`;
+  }
+  return `<svg class="pirate" viewBox="0 0 300 290" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    ${b}
+    <g transform="translate(150 224)">
+      <rect x="-22" y="26" width="44" height="30" rx="10" fill="#c62828"/>
+      <rect x="-22" y="34" width="44" height="7" fill="#fff"/>
+      <circle r="30" fill="#ffcc80"/>
+      <path d="M-30 8 Q0 66 30 8 Q0 26 -30 8Z" fill="#4e342e"/>
+      <path d="M-40 -10 Q0 -64 40 -10 Q0 -24 -40 -10Z" fill="#212121"/>
+      <circle cy="-31" r="6.5" fill="#fff"/><circle cx="-2.5" cy="-32" r="1.4" fill="#212121"/><circle cx="2.5" cy="-32" r="1.4" fill="#212121"/>
+      <circle cx="-11" cy="-3" r="8" fill="#212121"/><line x1="-32" y1="-16" x2="-11" y2="-3" stroke="#212121" stroke-width="3"/>
+      <circle cx="11" cy="-3" r="4" fill="#212121"/>
+      <path d="M-9 12 Q0 19 9 12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </g>
+  </svg>`;
+}
+
+/** Lumiukko: oma hahmo vierittää palloja, ja lumiukko kasvaa osa kerrallaan. */
+export const SNOW_PARTS = 10;
+
+export function snowSvg(av: AvatarView) {
+  // oma hahmo upotettuna kenttään
+  const avatar = avatarSvg(av).replace('<svg class="avatar ', '<svg x="8" y="112" width="130" height="162" class="avatar ');
+  const flakes = Array.from({ length: 16 }, (_, i) => {
+    const x = (i * 53) % 400;
+    const d = (i * 0.7) % 5;
+    const r = 1.6 + (i % 3);
+    return `<circle class="flake" cx="${x}" cy="-10" r="${r}" style="animation-delay:-${d.toFixed(1)}s;animation-duration:${(5 + (i % 4)).toString()}s"/>`;
+  }).join('');
+  const parts = [
+    `<circle cx="300" cy="236" r="50" fill="#fff" stroke="#cfd8dc" stroke-width="3"/>`,
+    `<circle cx="300" cy="168" r="38" fill="#fff" stroke="#cfd8dc" stroke-width="3"/>`,
+    `<circle cx="300" cy="112" r="28" fill="#fff" stroke="#cfd8dc" stroke-width="3"/>`,
+    `<circle cx="291" cy="106" r="3.4" fill="#263238"/><circle cx="309" cy="106" r="3.4" fill="#263238"/>`,
+    `<polygon points="300,113 332,119 300,124" fill="#ff9800"/>`,
+    `<g fill="#263238"><circle cx="288" cy="121" r="2"/><circle cx="293" cy="126" r="2"/><circle cx="300" cy="128" r="2"/><circle cx="307" cy="126" r="2"/><circle cx="312" cy="121" r="2"/></g>`,
+    `<g fill="#263238"><circle cx="300" cy="154" r="4.5"/><circle cx="300" cy="170" r="4.5"/><circle cx="300" cy="186" r="4.5"/></g>`,
+    `<rect x="280" y="66" width="40" height="30" rx="3" fill="#263238"/><rect x="270" y="90" width="60" height="8" rx="4" fill="#263238"/><rect x="280" y="83" width="40" height="6" fill="#e53935"/>`,
+    `<rect x="268" y="134" width="64" height="13" rx="6.5" fill="#e53935"/><rect x="312" y="140" width="13" height="32" rx="5" fill="#c62828"/>`,
+    `<path d="M263 166 L224 136 M232 142 L221 128 M256 160 L246 139 M337 166 L376 136 M368 142 L379 128 M344 160 L354 139" stroke="#6d4c41" stroke-width="5" stroke-linecap="round" fill="none"/>`,
+  ];
+  const partsSvg = parts.map((p, i) => `<g class="part" id="pt${i}">${p}</g>`).join('');
+  return `<svg class="snowscene" viewBox="0 0 400 290" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <ellipse cx="200" cy="272" rx="198" ry="24" fill="#fff"/>
+    <ellipse cx="200" cy="276" rx="150" ry="14" fill="#e3f2fd"/>
+    <g id="snowAv">${avatar}</g>
+    ${partsSvg}
+    <circle id="ball" cx="150" cy="248" r="15" fill="#fff" stroke="#cfd8dc" stroke-width="3" opacity="0"/>
+    <g id="sparkles" class="sparkles" fill="#ffd54f" font-size="26" text-anchor="middle">
+      <text x="230" y="70">✦</text><text x="370" y="90">✦</text><text x="250" y="200">✦</text><text x="360" y="215">✦</text><text x="300" y="40">✦</text>
+    </g>
+    ${flakes}
+  </svg>`;
+}
+
+/** Merirosvokenttä: merirosvo roikkuu ilmassa, laskeutuu pallo kerrallaan ja putoaa lopuksi mereen. */
+export function pirateScene(n: number) {
+  const wave = (y: number) =>
+    `M-100 ${y} Q-75 ${y - 14} -50 ${y} T0 ${y} T50 ${y} T100 ${y} T150 ${y} T200 ${y} T250 ${y} T300 ${y} T350 ${y} T400 ${y} V80 H-100Z`;
+  return `<div class="sea-stage">
+    <div class="pirate-center"><div class="lift" id="lift">${pirateSvg(n)}</div></div>
+    <div class="splash" id="splash"><i style="--dx:-60px"></i><i style="--dx:-35px"></i><i style="--dx:-12px"></i><i style="--dx:12px"></i><i style="--dx:35px"></i><i style="--dx:60px"></i></div>
+    <div class="sea"><svg viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true">
+      <path class="wave w1" d="${wave(16)}" fill="#29b6f6" opacity=".9"/>
+      <path class="wave w2" d="${wave(30)}" fill="#0288d1"/>
+      <rect x="0" y="44" width="300" height="40" fill="#01579b"/>
+    </svg></div>
+  </div>`;
+}

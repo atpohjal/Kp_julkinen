@@ -1,15 +1,18 @@
 import './style.css';
 import { avatarSvg, BASES, ITEMS, itemById, SLOTS, type Slot } from './avatar';
 import {
-  clipKeys, deleteClip, getClip, playLetter, refreshClipKeys, saveClip, sfx, startRecording, stopAudio,
-  type Recording,
+  clipKeys, deleteClip, fxKey, getClip, playFx, playLetter, playWord, refreshClipKeys, saveClip, sfx,
+  startRecording, stopAudio, wordKey, type Recording,
 } from './audio';
+import { launchFireworks } from './fireworks';
+import { pirateScene, snowSvg, SNOW_PARTS, type Theme } from './scenes';
 import { ALL, CORE, isVowel, sortAlpha } from './letters';
 import { pickOptions, pickTarget, type RoundCtx } from './selector';
 import { accuracy, recordAnswer, replaceState, resetAll, save, state } from './state';
 
 const app = document.getElementById('app')!;
 const rng = Math.random;
+const ROCKET_PRICE = 100;
 const debug = location.search.includes('debug');
 
 type Screen = 'menu' | 'game' | 'summary' | 'shop' | 'parent';
@@ -46,45 +49,17 @@ interface Round {
   misses: number;
   earned: number;
   results: ('ok' | 'miss')[];
+  theme: Theme;
+  prompt: 'ph' | 'word'; // alkaako kysymys äänteellä vai sanalla
 }
 let round: Round | null = null;
+let theme: Theme = 'snow';
 const history: string[] = []; // säilyy kierrosten yli (istunnon ajan)
 let replayTimer: number | undefined;
 
 function clearReplayTimer() {
   if (replayTimer) clearInterval(replayTimer);
   replayTimer = undefined;
-}
-
-const BALLOON_COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', '#ec407a', '#00acc1'];
-
-function pirateSvg(n: number) {
-  let b = '';
-  for (let i = 0; i < n; i++) {
-    const a = ((-68 + 136 * (n === 1 ? 0.5 : i / (n - 1))) * Math.PI) / 180;
-    const R = i % 2 ? 84 : 116;
-    const x = 150 + R * Math.sin(a);
-    const y = 160 - R * Math.cos(a);
-    b += `<g class="balloon" id="bl${i}">
-      <line x1="150" y1="178" x2="${x.toFixed(1)}" y2="${(y + 25).toFixed(1)}" stroke="#78909c" stroke-width="2"/>
-      <ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="20" ry="25" fill="${BALLOON_COLORS[i % BALLOON_COLORS.length]}"/>
-      <ellipse cx="${(x - 6).toFixed(1)}" cy="${(y - 8).toFixed(1)}" rx="5" ry="8" fill="#fff" opacity=".4"/>
-    </g>`;
-  }
-  return `<svg class="pirate" viewBox="0 0 300 290" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    ${b}
-    <g transform="translate(150 224)">
-      <rect x="-22" y="26" width="44" height="30" rx="10" fill="#c62828"/>
-      <rect x="-22" y="34" width="44" height="7" fill="#fff"/>
-      <circle r="30" fill="#ffcc80"/>
-      <path d="M-30 8 Q0 66 30 8 Q0 26 -30 8Z" fill="#4e342e"/>
-      <path d="M-40 -10 Q0 -64 40 -10 Q0 -24 -40 -10Z" fill="#212121"/>
-      <circle cy="-31" r="6.5" fill="#fff"/><circle cx="-2.5" cy="-32" r="1.4" fill="#212121"/><circle cx="2.5" cy="-32" r="1.4" fill="#212121"/>
-      <circle cx="-11" cy="-3" r="8" fill="#212121"/><line x1="-32" y1="-16" x2="-11" y2="-3" stroke="#212121" stroke-width="3"/>
-      <circle cx="11" cy="-3" r="4" fill="#212121"/>
-      <path d="M-9 12 Q0 19 9 12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
-    </g>
-  </svg>`;
 }
 
 function enterGame() {
@@ -95,18 +70,22 @@ function enterGame() {
   }
   round = {
     q: 0, size: s.roundSize, counts: {}, retry: [], retried: new Set(), target: '', options: [],
-    wrong: [], locked: true, popped: 0, misses: 0, earned: 0, results: [],
+    wrong: [], locked: true, popped: 0, misses: 0, earned: 0, results: [], theme, prompt: 'ph',
   };
   lastRendered = 'game';
+  document.body.dataset.theme = theme;
   app.innerHTML = `
-    <div class="screen game">
+    <div class="screen game theme-${theme}">
       <div class="topbar">
         <button class="icon-btn" data-act="quit" aria-label="Lopeta">✕</button>
         <div class="dots" id="dots"></div>
         ${gemBadge('gems')}
       </div>
-      <div class="stage"><div class="lift" id="lift">${pirateSvg(round.size)}</div></div>
-      <button class="replay" data-act="replay">🔊 Kuuntele uudelleen</button>
+      <div class="stage">${theme === 'snow' ? `<div class="lift" id="lift">${snowSvg(avatarView())}</div>` : pirateScene(round.size)}</div>
+      <div class="ctrl">
+        <button class="replay" data-act="replay">🔊 Kuuntele uudelleen</button>
+        <button class="replay hint" id="hintBtn" data-act="hint" hidden>💡 Vihje</button>
+      </div>
       <div class="options" id="options"></div>
     </div>`;
   updateDots();
@@ -148,20 +127,81 @@ function nextQuestion() {
   if (debug) el.dataset.target = r.target;
   el.innerHTML = r.options.map((l) => `<button class="opt" data-act="pick" data-l="${l}">${l}</button>`).join('');
   updateDots();
-  playLetter(r.target);
+
+  // Kysymys alkaa äänteellä tai (jos sana on äänitetty) sanalla; vihjenappi soittaa toisen
+  const hasWord = clipKeys.has(wordKey(r.target));
+  const pm = state.settings.promptMode;
+  r.prompt = hasWord && (pm === 'word' || (pm === 'mixed' && rng() < 0.4)) ? 'word' : 'ph';
+  const hintBtn = document.getElementById('hintBtn');
+  if (hintBtn) hintBtn.hidden = !(state.settings.hints && (r.prompt === 'ph' ? hasWord : true));
+  if (debug) el.dataset.prompt = r.prompt;
+  playPrompt(r);
 
   clearReplayTimer();
-  if (state.settings.autoReplay) replayTimer = window.setInterval(() => !r.locked && playLetter(r.target), 9000);
+  if (state.settings.autoReplay) replayTimer = window.setInterval(() => !r.locked && playPrompt(r), 9000);
 }
 
-function popBalloon() {
-  const r = round!;
-  const b = document.getElementById(`bl${r.popped}`);
-  r.popped++;
-  b?.classList.add('pop');
-  sfx.pop();
+function playPrompt(r: Round) {
+  if (r.prompt === 'word') void playWord(r.target);
+  else void playLetter(r.target);
+}
+
+function onHint() {
+  const r = round;
+  if (!r || r.locked) return;
+  if (r.prompt === 'ph') void playWord(r.target);
+  else void playLetter(r.target);
+}
+
+const PIRATE_DROP = 26; // % hahmon korkeudesta: matka viimeiseen palloon mennessä
+const PIRATE_SPLASH = 56; // % hahmon korkeudesta: lopullinen sukellus mereen
+
+function pirateFall() {
+  if (screen !== 'game' || round?.theme !== 'pirate') return;
   const lift = document.getElementById('lift');
-  if (lift) lift.style.transform = `translateY(${Math.round((r.popped / r.size) * 36)}px)`;
+  if (!lift) return;
+  lift.style.transition = 'transform .75s cubic-bezier(.55,0,1,.7)';
+  lift.style.transform = `translateY(${PIRATE_SPLASH}%)`;
+  setTimeout(() => {
+    sfx.splash();
+    document.getElementById('splash')?.classList.add('on');
+    lift.style.transition = 'transform .5s ease-out';
+    lift.style.transform = `translateY(${PIRATE_SPLASH - 5}%)`; // pomppaa hieman pinnalle kellumaan
+  }, 700);
+}
+
+function restartAnim(el: Element | null, cls: string) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void (el as HTMLElement | SVGElement).getBoundingClientRect(); // pakota uudelleenlaskenta, jotta animaatio alkaa alusta
+  el.classList.add(cls);
+}
+
+/** Yksi askel eteenpäin kentässä: pallo poksahtaa / lumipallo vierii ja lumiukko kasvaa. */
+function advanceScene(fast = false) {
+  const r = round!;
+  const idx = r.popped;
+  r.popped++;
+  if (r.theme === 'pirate') {
+    document.getElementById(`bl${idx}`)?.classList.add('pop');
+    sfx.pop();
+    // merirosvo laskeutuu hieman jokaisesta pallosta; viimeisen jälkeen hän putoaa mereen
+    const lift = document.getElementById('lift');
+    if (lift) lift.style.transform = `translateY(${((r.popped / r.size) * PIRATE_DROP).toFixed(1)}%)`;
+    if (r.popped >= r.size) setTimeout(pirateFall, 650);
+    return;
+  }
+  const from = Math.floor((idx * SNOW_PARTS) / r.size);
+  const to = Math.floor((r.popped * SNOW_PARTS) / r.size);
+  if (!fast) {
+    restartAnim(document.getElementById('ball'), 'roll');
+    restartAnim(document.getElementById('snowAv'), 'push');
+  }
+  setTimeout(() => {
+    for (let i = from; i < to; i++) document.getElementById(`pt${i}`)?.classList.add(i < 3 ? 'roll' : 'pop');
+    sfx.pop();
+    if (r.popped >= r.size) document.getElementById('sparkles')?.classList.add('on');
+  }, fast ? 0 : 480);
 }
 
 function finishQuestion(ok: boolean) {
@@ -178,7 +218,7 @@ function finishQuestion(ok: boolean) {
   if (!ok) r.misses++;
   r.q++;
   updateDots();
-  setTimeout(() => screen === 'game' && round === r && nextQuestion(), ok ? 900 : 1700);
+  setTimeout(() => screen === 'game' && round === r && nextQuestion(), ok ? (clipKeys.has(fxKey('ok')) ? 1300 : 1000) : 1700);
 }
 
 function onPick(btn: HTMLButtonElement) {
@@ -187,8 +227,8 @@ function onPick(btn: HTMLButtonElement) {
   const l = btn.dataset.l!;
   if (l === r.target) {
     btn.classList.add('right');
-    sfx.ok();
-    popBalloon();
+    playFx('ok', sfx.ok);
+    advanceScene();
     state.gems++;
     r.earned++;
     save();
@@ -199,12 +239,13 @@ function onPick(btn: HTMLButtonElement) {
     r.wrong.push(l);
     btn.classList.add('wrong');
     btn.disabled = true;
+    playFx('wrong');
     if (r.wrong.length >= 2) {
       document.querySelector<HTMLElement>(`.opt[data-l="${r.target}"]`)?.classList.add('reveal');
-      playLetter(r.target);
+      setTimeout(() => playPrompt(r), 500);
       finishQuestion(false);
     } else {
-      setTimeout(() => !r.locked && playLetter(r.target), 450);
+      setTimeout(() => !r.locked && playPrompt(r), clipKeys.has(fxKey('wrong')) ? 1200 : 450);
     }
   }
 }
@@ -212,19 +253,20 @@ function onPick(btn: HTMLButtonElement) {
 function endRound() {
   const r = round!;
   r.locked = true;
-  // jäljelle jääneet pallot poksahtavat itsestään ja merirosvo laskeutuu hellästi
+  // kenttä valmistuu itsestään: pallot poksahtavat / lumiukko valmistuu loppuun
   const left = r.size - r.popped;
-  for (let i = 0; i < left; i++) setTimeout(() => screen === 'game' && popBalloon(), 140 * i);
+  for (let i = 0; i < left; i++) setTimeout(() => screen === 'game' && advanceScene(true), 140 * i);
+  if (left === 0 && r.theme === 'snow') document.getElementById('sparkles')?.classList.add('on');
   setTimeout(() => {
     if (screen !== 'game') return;
     const bonus = r.misses === 0 ? 5 : 0;
     state.gems += bonus;
     r.earned += bonus;
     save();
-    sfx.cheer();
+    playFx('done', sfx.cheer);
     screen = 'summary';
     render();
-  }, 140 * left + 1300);
+  }, 140 * left + (r.theme === 'pirate' ? (left > 0 ? 2800 : 2000) : 1300));
 }
 
 // ------------------------------------------------------------------ näkymät
@@ -238,8 +280,10 @@ function viewMenu() {
     ${gemBadge()}
     <h1>Kirjain&shy;seikkailu</h1>
     <div class="hero">${avatarSvg(avatarView(), 'idle')}</div>
-    <button class="btn primary huge" data-act="play">🎈 Pelaa</button>
+    <button class="btn primary huge" data-act="play" data-v="snow">⛄ Lumiukko</button>
+    <button class="btn primary big" data-act="play" data-v="pirate">🎈 Merirosvo</button>
     <button class="btn secondary big" data-act="shop">🛍️ Kauppa</button>
+    ${state.rockets > 0 ? `<button class="btn secondary big" data-act="launch">🎆 Ilotulitus (${state.rockets})</button>` : ''}
     ${warn}
   </div>`;
 }
@@ -252,26 +296,37 @@ function viewSummary() {
     <div class="hero">${avatarSvg(avatarView(), 'jump')}</div>
     <div class="earned">💎 +${r.earned}</div>
     <p class="sub">Timantteja yhteensä: <b>${state.gems}</b></p>
-    ${canBuy ? '<p class="hint-good">Sinulla on tarpeeksi uuteen esineeseen!</p>' : ''}
-    <button class="btn primary huge" data-act="play">🎈 Uudestaan</button>
+    ${state.gems >= ROCKET_PRICE ? '<p class="hint-good">Sinulla on tarpeeksi ilotulitusrakettiin! 🎆</p>' : canBuy ? '<p class="hint-good">Sinulla on tarpeeksi uuteen esineeseen!</p>' : ''}
+    <button class="btn primary huge" data-act="play" data-v="${r.theme}">${r.theme === 'snow' ? '⛄' : '🎈'} Uudestaan</button>
     <button class="btn ${canBuy ? 'primary' : 'secondary'} big" data-act="shop">🛍️ Kauppa</button>
     <button class="btn ghost" data-act="menu">Valikkoon</button>
   </div>`;
 }
 
 // ---- kauppa + vaatekaappi
-const shop = { tab: 'head' as Slot | 'color', selected: null as string | null };
+const shop = { tab: 'head' as Slot | 'color' | 'fx', selected: null as string | null };
 
 function viewShop() {
   const eq = { ...state.avatar.equipped };
   const sel = itemById(shop.selected);
   if (sel) eq[sel.slot] = sel.id;
-  const tabs = [...SLOTS.map((s) => ({ id: s.slot as string, icon: s.icon })), { id: 'color', icon: '🎨' }]
+  const tabs = [...SLOTS.map((s) => ({ id: s.slot as string, icon: s.icon })), { id: 'color', icon: '🎨' }, { id: 'fx', icon: '🎆' }]
     .map((t) => `<button class="tab ${shop.tab === t.id ? 'on' : ''}" data-act="shop-tab" data-v="${t.id}">${t.icon}</button>`)
     .join('');
 
   let grid: string;
-  if (shop.tab === 'color') {
+  if (shop.tab === 'fx') {
+    grid = `<div class="rocket-card">
+      <div class="rk">🚀</div>
+      <h3>Iso ilotulitusraketti</h3>
+      <p>Laukaisee koko ruudun ilotulituksen!</p>
+      <p class="pr">💎 ${ROCKET_PRICE} · omistat: <b>${state.rockets}</b></p>
+      <div class="chips">
+        ${state.gems >= ROCKET_PRICE ? `<button class="btn primary" data-act="buy-rocket">Osta 💎 ${ROCKET_PRICE}</button>` : `<button class="btn disabled" disabled>Vielä ${ROCKET_PRICE - state.gems} 💎 puuttuu</button>`}
+        ${state.rockets > 0 ? '<button class="btn primary" data-act="launch">🎆 Laukaise</button>' : ''}
+      </div>
+    </div>`;
+  } else if (shop.tab === 'color') {
     grid = BASES.map(
       (b) => `<button class="swatch ${state.avatar.base === b.id ? 'on' : ''}" style="background:${b.color}" data-act="base" data-v="${b.id}" aria-label="${b.id}"></button>`,
     ).join('');
@@ -289,7 +344,7 @@ function viewShop() {
       .join('');
   }
 
-  let bar = '<p class="hint">Valitse esine nähdäksesi sen hahmolla 👆</p>';
+  let bar = shop.tab === 'fx' ? '' : '<p class="hint">Valitse esine nähdäksesi sen hahmolla 👆</p>';
   if (sel) {
     const owned = state.avatar.owned.includes(sel.id);
     const worn = state.avatar.equipped[sel.slot] === sel.id;
@@ -312,8 +367,19 @@ function viewShop() {
 }
 
 // ---- vanhempien näkymä
-const parent = { tab: 'letters' as 'letters' | 'sounds' | 'stats' | 'other', letter: 'A' };
+const parent = {
+  tab: 'letters' as 'letters' | 'sounds' | 'stats' | 'other',
+  letter: 'A',
+  snd: 'ph' as 'ph' | 'word' | 'fx', // äänet-välilehden osio: äänteet / sanat / tehosteet
+};
 let recording: Recording | null = null;
+let recordingKey: string | null = null;
+const curKey = (l = parent.letter) => (parent.snd === 'word' ? wordKey(l) : l);
+const FX: { id: 'ok' | 'wrong' | 'done'; label: string; def: string; play: () => void }[] = [
+  { id: 'ok', label: '✅ Oikea vastaus', def: 'oletus: kilahdus', play: sfx.ok },
+  { id: 'wrong', label: '❌ Väärä vastaus', def: 'oletus: ei ääntä', play: () => undefined },
+  { id: 'done', label: '🏁 Kierros valmis', def: 'oletus: fanfaari', play: sfx.cheer },
+];
 let installEvent: (Event & { prompt: () => Promise<void> }) | null = null;
 
 function viewParent() {
@@ -342,21 +408,47 @@ function viewParent() {
   }
 
   if (parent.tab === 'sounds') {
-    const l = parent.letter;
-    const has = clipKeys.has(l);
-    body = `
-      <div class="rec-panel">
-        <div class="big">${l}</div>
-        <div class="rec-btns">
-          <button class="btn ${recording ? 'danger' : 'primary'}" data-act="rec">${recording ? '⏹ Lopeta' : '🎤 Äänitä'}</button>
-          <button class="btn secondary" data-act="rec-play" ${has ? '' : 'disabled'}>▶ Kuuntele</button>
-          <label class="btn secondary">📁 Tuo<input type="file" accept="audio/*" id="fileIn" hidden></label>
-          <button class="btn ghost" data-act="rec-del" ${has ? '' : 'disabled'}>🗑</button>
+    const sub = [['ph', 'Äänteet'], ['word', 'Sanat'], ['fx', 'Tehosteet']]
+      .map(([id, name]) => `<button class="${parent.snd === id ? 'on' : ''}" data-act="snd" data-v="${id}">${name}</button>`)
+      .join('');
+    body = `<div class="seg wide">${sub}</div>`;
+    if (parent.snd === 'fx') {
+      body += `<p class="hint">Äänitä oma palauteääni (max 3 s). Jos ei äänitettä, käytetään oletusääntä.</p>` +
+        FX.map((f) => {
+          const k = fxKey(f.id);
+          const has = clipKeys.has(k);
+          const rec = recordingKey === k;
+          return `<div class="fx-row">
+            <div class="fx-name"><b>${f.label}</b><small>${has ? '✓ oma äänite' : f.def}</small></div>
+            <button class="btn ${rec ? 'danger' : 'primary'} sm" data-act="fx-rec" data-v="${f.id}">${rec ? '⏹' : '🎤'}</button>
+            <button class="btn secondary sm" data-act="fx-play" data-v="${f.id}">▶</button>
+            <label class="btn secondary sm">📁<input type="file" accept="audio/*" data-key="${k}" hidden></label>
+            <button class="btn ghost sm" data-act="fx-del" data-v="${f.id}" ${has ? '' : 'disabled'} title="Palauta oletus">🗑</button>
+          </div>`;
+        }).join('');
+    } else {
+      const l = parent.letter;
+      const k = curKey();
+      const has = clipKeys.has(k);
+      const rec = recordingKey === k;
+      const count = ALL.filter((x) => clipKeys.has(curKey(x))).length;
+      body += `
+        <div class="rec-panel">
+          <div class="big">${l}</div>
+          ${parent.snd === 'word' ? `<input type="text" id="wordIn" class="word-in" maxlength="30" placeholder="Sana (esim. mustikka) – muistiksi" value="${(state.words[l] ?? '').replace(/"/g, '&quot;')}">` : ''}
+          <div class="rec-btns">
+            <button class="btn ${rec ? 'danger' : 'primary'}" data-act="rec">${rec ? '⏹ Lopeta' : '🎤 Äänitä'}</button>
+            <button class="btn secondary" data-act="rec-play" ${has || parent.snd === 'ph' ? '' : 'disabled'}>▶ Kuuntele</button>
+            <label class="btn secondary">📁 Tuo<input type="file" accept="audio/*" data-key="${k}" hidden></label>
+            <button class="btn ghost" data-act="rec-del" ${has ? '' : 'disabled'}>🗑</button>
+          </div>
+          <p class="hint">${parent.snd === 'word'
+            ? `Sano sana, joka <b>alkaa</b> kirjaimella ${l} (esim. “mustikka”). Äänitys loppuu itsestään 4 s jälkeen. Sanaa käytetään vihjeenä (💡) tai kysymyksenä.`
+            : 'Sano pelkkä äänne (esim. “sssss”, “mmmm”) ~1–2 sekuntia. Äänitys loppuu itsestään 3 s jälkeen.'} Tallennuksen jälkeen siirrytään seuraavaan kirjaimeen.</p>
         </div>
-        <p class="hint">Sano pelkkä äänne (esim. “sssss”, “mmmm”) ~1–2 sekuntia. Äänitys loppuu itsestään 3 s jälkeen. Tallennuksen jälkeen siirrytään seuraavaan kirjaimeen.</p>
-      </div>
-      <div class="lgrid">${ALL.map((x) => `<button class="lt ${clipKeys.has(x) ? 'has' : ''} ${parent.letter === x ? 'cur' : ''}" data-act="pl" data-v="${x}">${x}</button>`).join('')}</div>
-      <p class="hint">✓ vihreä = äänite tallennettu. Äänitettyjä: <b>${clipKeys.size}</b> / ${ALL.length}</p>`;
+        <div class="lgrid">${ALL.map((x) => `<button class="lt ${clipKeys.has(curKey(x)) ? 'has' : ''} ${parent.letter === x ? 'cur' : ''}" data-act="pl" data-v="${x}">${x}</button>`).join('')}</div>
+        <p class="hint">✓ vihreä = äänite tallennettu. Äänitettyjä: <b>${count}</b> / ${ALL.length}</p>`;
+    }
   }
 
   if (parent.tab === 'stats') {
@@ -384,12 +476,16 @@ function viewParent() {
     const s = state.settings;
     const seg = (act: string, vals: number[], cur: number) =>
       `<div class="seg">${vals.map((v) => `<button class="${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${v}</button>`).join('')}</div>`;
+    const segS = (act: string, vals: [string, string][], cur: string) =>
+      `<div class="seg">${vals.map(([v, n]) => `<button class="${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${n}</button>`).join('')}</div>`;
     const tog = (act: string, on: boolean) => `<button class="switch ${on ? 'on' : ''}" data-act="${act}"><i></i></button>`;
     body = `
       <div class="row"><span>Vaihtoehtoja ruudulla</span>${seg('opt-count', [2, 3, 4, 6], s.optionCount)}</div>
       <div class="row"><span>Kysymyksiä per kierros</span>${seg('opt-round', [5, 10], s.roundSize)}</div>
       <div class="row"><span>Samankaltaiset häiriöt<br><small>esim. M ↔ N, O ↔ Ö</small></span>${tog('opt-similar', s.similar)}</div>
       <div class="row"><span>Toista ääni uudelleen itsestään<br><small>9 s välein, kunnes vastataan</small></span>${tog('opt-auto', s.autoReplay)}</div>
+      <div class="row"><span>Vihjenappi 💡<br><small>äänne → soittaa sanan, sana → soittaa äänteen</small></span>${tog('opt-hints', s.hints)}</div>
+      <div class="row"><span>Kysymys alkaa<br><small>Sana vaatii äänitetyn sanan kirjaimelle</small></span>${segS('opt-prompt', [['phoneme', 'Äänne'], ['mixed', 'Vuorotellen'], ['word', 'Sana']], s.promptMode)}</div>
       <hr>
       ${installEvent ? '<button class="btn primary" data-act="install">📲 Asenna sovellus kotinäytölle</button>' : '<p class="hint">Asenna kotinäytölle: Chrome-valikko ⋮ → <b>Asenna sovellus</b> (tai Lisää aloitusnäyttöön).</p>'}
       <div class="chips">
@@ -411,6 +507,7 @@ function viewParent() {
 // ------------------------------------------------------------------ render
 function render() {
   if (screen === 'game') return; // pelinäkymä piirretään vain enterGame():ssa
+  if (screen !== 'summary') delete document.body.dataset.theme; // talviteema näkyy vain kentässä ja yhteenvedossa
   const prev = screen === lastRendered ? document.querySelector<HTMLElement>('.scroll')?.scrollTop ?? 0 : 0;
   app.innerHTML =
     screen === 'menu' ? viewMenu()
@@ -488,28 +585,39 @@ async function importBackup(file: File) {
 }
 
 let startingRecording = false;
-async function toggleRecording() {
+async function toggleRecording(key: string, maxMs: number, advance: boolean) {
   if (recording) return recording.stop();
   if (startingRecording) return;
   startingRecording = true;
   const l = parent.letter;
   try {
-    const r = await startRecording(3000);
+    const r = await startRecording(maxMs);
     recording = r;
+    recordingKey = key;
     startingRecording = false;
     render();
     const blob = await r.done;
     recording = null;
-    await saveClip(l, blob);
+    recordingKey = null;
+    await saveClip(key, blob);
     const next = ALL[ALL.indexOf(l) + 1];
-    if (parent.letter === l && next) parent.letter = next;
+    if (advance && parent.letter === l && next) parent.letter = next;
     render();
   } catch (e) {
     recording = null;
+    recordingKey = null;
     startingRecording = false;
     alert('Mikrofoni ei ole käytettävissä. Salli mikrofoni selaimen asetuksista. (' + (e as Error).message + ')');
     render();
   }
+}
+
+function launch() {
+  if (state.rockets <= 0) return;
+  state.rockets--;
+  save();
+  render();
+  launchFireworks(() => render());
 }
 
 app.addEventListener('click', (e) => {
@@ -517,14 +625,25 @@ app.addEventListener('click', (e) => {
   if (!el || (el as HTMLButtonElement).disabled) return;
   const v = el.dataset.v ?? '';
   switch (el.dataset.act) {
-    case 'play': return go('game');
+    case 'play': theme = (v as Theme) || 'pirate'; return go('game');
+    case 'hint': return onHint();
+    case 'launch': return launch();
+    case 'buy-rocket':
+      if (state.gems >= ROCKET_PRICE) {
+        state.gems -= ROCKET_PRICE;
+        state.rockets++;
+        save();
+        sfx.buy();
+        render();
+      }
+      return;
     case 'menu': return go('menu');
     case 'shop': shop.selected = null; return go('shop');
     case 'quit': return go('menu');
-    case 'replay': return void (round && playLetter(round.target));
+    case 'replay': return void (round && playPrompt(round));
     case 'pick': return onPick(el as HTMLButtonElement);
     // kauppa
-    case 'shop-tab': shop.tab = v as Slot | 'color'; shop.selected = null; return render();
+    case 'shop-tab': shop.tab = v as Slot | 'color' | 'fx'; shop.selected = null; return render();
     case 'select': shop.selected = shop.selected === v ? null : v; return render();
     case 'base': state.avatar.base = v; save(); return render();
     case 'buy': {
@@ -557,10 +676,16 @@ app.addEventListener('click', (e) => {
     case 'ptab': parent.tab = v as typeof parent.tab; return render();
     case 'preset': state.settings.enabled = presets[v](); save(); return render();
     case 'toggle': toggleLetter(v); return render();
-    case 'pl': parent.letter = v; playLetter(v); return render();
-    case 'rec': return void toggleRecording();
-    case 'rec-play': return void playLetter(parent.letter);
-    case 'rec-del': return void deleteClip(parent.letter).then(render);
+    case 'snd': parent.snd = v as typeof parent.snd; return render();
+    case 'pl': parent.letter = v; if (parent.snd === 'word') void playWord(v); else void playLetter(v); return render();
+    case 'rec': return void toggleRecording(curKey(), parent.snd === 'word' ? 4000 : 3000, true);
+    case 'rec-play': return void (parent.snd === 'word' ? playWord(parent.letter) : playLetter(parent.letter));
+    case 'rec-del': return void deleteClip(curKey()).then(render);
+    case 'fx-rec': return void toggleRecording(fxKey(v), 3000, false);
+    case 'fx-play': { const f = FX.find((x) => x.id === v)!; return playFx(f.id, f.play); }
+    case 'fx-del': return void deleteClip(fxKey(v)).then(render);
+    case 'opt-hints': state.settings.hints = !state.settings.hints; save(); return render();
+    case 'opt-prompt': state.settings.promptMode = v as typeof state.settings.promptMode; save(); return render();
     case 'opt-count': state.settings.optionCount = +v; save(); return render();
     case 'opt-round': state.settings.roundSize = +v; save(); return render();
     case 'opt-similar': state.settings.similar = !state.settings.similar; save(); return render();
@@ -587,10 +712,15 @@ app.addEventListener('click', (e) => {
 
 app.addEventListener('change', async (e) => {
   const t = e.target as HTMLInputElement;
+  if (t.id === 'wordIn') {
+    state.words[parent.letter] = t.value.trim();
+    save();
+    return;
+  }
   const f = t.files?.[0];
   if (!f) return;
-  if (t.id === 'fileIn') {
-    await saveClip(parent.letter, f);
+  if (t.dataset.key) {
+    await saveClip(t.dataset.key, f);
     render();
   } else if (t.id === 'importIn') {
     await importBackup(f);

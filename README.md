@@ -4,9 +4,13 @@ Suomen kirjainten ja äänteiden harjoittelupeli lapselle. Mobiili/Android ensin
 
 Täysi speksi: [SPEC.md](SPEC.md).
 
-## Mitä on valmiina (v0.1)
+## Mitä on valmiina (v0.2)
 
-- **Merirosvo ja ilmapallot:** äänne kuuluu → valitse oikea kirjain → ilmapallo poksahtaa. Väärä vastaus ei poksahda (ei rangaistusta); toisen virheen jälkeen oikea vastaus näytetään.
+- **Lumiukko (uusi v0.2):** oma hahmo vierittää lumipallon jokaisesta oikeasta vastauksesta, ja lumiukko kasvaa osa kerrallaan valmiiksi.
+- **Sanat vihjeenä (uusi):** äänitä jokaiselle kirjaimelle sana, joka alkaa sillä (esim. mustikka → M). 💡-nappi soittaa sanan äänteen vihjeenä. Asetuksista kysymyksen voi aloittaa myös sanalla (“rapu” → paina R) tai vuorotellen.
+- **Omat palauteäänet (uusi):** äänitä oma ääni oikealle vastaukselle, väärälle vastaukselle ja kierroksen valmistumiselle. Oletuksena käytetään vanhoja ääniä.
+- **Ilotulitusraketti (uusi):** 100 timantilla kaupasta, laukaisu valikosta tai kaupasta.
+- **Merirosvo ja ilmapallot:** äänne kuuluu → valitse oikea kirjain → ilmapallo poksahtaa ja merirosvo laskeutuu alemmas; viimeisen pallon jälkeen hän putoaa mereen. Väärä vastaus ei poksahda (ei rangaistusta); toisen virheen jälkeen oikea vastaus näytetään.
 - **Kuuntele uudelleen** -nappi aina näkyvissä + valinnainen automaattitoisto 9 s välein.
 - **Kirjainten valinta päälle/pois** (⚙️, pidä pohjassa ~1 s). Valittuja kirjaimia kysytään ja vain niistä arvotaan väärät vaihtoehdot.
 - **Ei jumiutumista:** sama kirjain ei toistu peräkkäin, enintään 2 kertaa / 10 kysymyksen kierros, väärin mennyt kirjain palaa vasta ≥3 kysymyksen päästä ja vain kerran (testattu: `npm test`).
@@ -15,7 +19,7 @@ Täysi speksi: [SPEC.md](SPEC.md).
 - **Tilastot** kirjaimittain + yleisimmät sekaannukset (esim. M↔N).
 - **Varmuuskopio** (vienti/tuonti JSON, sisältää äänitteet), offline-tuki.
 
-Puuttuu vielä: muut teemat (omenat, pahis, joulu…), piirtäminen, karttaseikkailu, tavut, pienet kirjaimet.
+Puuttuu vielä: muut teemat (omenat, pahis…), piirtäminen, karttaseikkailu, tavut, pienet kirjaimet.
 
 ## Kehitys
 
@@ -44,6 +48,8 @@ npm run build    # tuotantobuild kansioon dist/
 src/selector.ts   kirjaimen valinta (painotus + kovat rajat)  ← testattu
 src/state.ts      tallennus (localStorage), tilastot
 src/audio.ts      äänitys/toisto (IndexedDB), äänitehosteet
+src/scenes.ts     kenttien grafiikka (merirosvo, lumiukko)
+src/fireworks.ts  ilotulituksen canvas-animaatio
 src/avatar.ts     hahmo + esinekatalogi (ITEMS) – lisää esine lisäämällä rivi
 src/main.ts       näkymät ja pelin kulku
 ```

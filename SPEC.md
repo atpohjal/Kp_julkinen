@@ -246,3 +246,10 @@ Vähintään tuki useammalle lapselle (sisarus­mahdollisuus) – jokaisella oma
 4. Taiteellinen tyyli: itse piirretty, avoimen lisenssin kuvapaketti vai emoji-placeholderit aluksi? (Suositus: emoji/yksinkertainen SVG prototyyppiin, vaihda myöhemmin.)
 5. Haluatko vanhempi­näkymän lukituksen (esim. pitkä painallus) vai pelkkä nappi asetuksiin?
 6. Julkaistaanko repo julkisena vai yksityisenä? (Jos julkinen: äänitiedostot = oma lapsen/oma ääni → harkitse.)
+
+---
+
+## 14. Toteutushistoria
+
+- **v0.1:** äänne → kirjain, merirosvo/ilmapallot, hahmokauppa, äänitys, tilastot, PWA.
+- **v0.2:** lumiukkokenttä (talviteema), esimerkkisanat kirjaimille (vihjenappi + kysymys sanalla), omat palauteäänet (oikein / väärin / valmis), ilotulitusraketti (💎 100).
