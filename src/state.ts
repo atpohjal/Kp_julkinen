@@ -24,7 +24,7 @@ export interface State {
   settings: Settings;
   stats: Record<string, Stat>;
   gems: number;
-  rockets: number; // ostetut ilotulitusraketit
+  stock: Record<string, number>; // ostetut palkintoefektit: rocket / candy / disco
   words: Record<string, string>; // kirjaimen esimerkkisana tekstinä (vain vanhemmalle muistiksi)
   avatar: { base: string; owned: string[]; equipped: Equipped };
 }
@@ -36,7 +36,7 @@ const defaults = (): State => ({
   settings: { enabled: [...CORE], optionCount: 3, roundSize: 10, similar: false, autoReplay: true, hints: true, promptMode: 'phoneme' },
   stats: {},
   gems: 0,
-  rockets: 0,
+  stock: { rocket: 0, candy: 0, disco: 0 },
   words: {},
   avatar: { base: 'brown', owned: [], equipped: emptyEquipped() },
 });
@@ -50,6 +50,11 @@ function merge(saved: Partial<State> | null): State {
     version: 1,
     settings: { ...d.settings, ...saved.settings },
     words: { ...d.words, ...saved.words },
+    stock: {
+      ...d.stock,
+      // v0.2:n rakettilaskuri siirretään uuteen varastoon
+      ...(saved.stock ?? { rocket: Number((saved as { rockets?: number }).rockets) || 0 }),
+    },
     avatar: {
       ...d.avatar,
       ...saved.avatar,

@@ -253,3 +253,4 @@ Vähintään tuki useammalle lapselle (sisarus­mahdollisuus) – jokaisella oma
 
 - **v0.1:** äänne → kirjain, merirosvo/ilmapallot, hahmokauppa, äänitys, tilastot, PWA.
 - **v0.2:** lumiukkokenttä (talviteema), esimerkkisanat kirjaimille (vihjenappi + kysymys sanalla), omat palauteäänet (oikein / väärin / valmis), ilotulitusraketti (💎 100).
+- **v0.3:** merirosvo putoaa mereen; palkintoefektit karkkisade (50 💎) ja disco (70 💎) ilotulitusraketin (100 💎) rinnalle.

@@ -9,7 +9,7 @@ Täysi speksi: [SPEC.md](SPEC.md).
 - **Lumiukko (uusi v0.2):** oma hahmo vierittää lumipallon jokaisesta oikeasta vastauksesta, ja lumiukko kasvaa osa kerrallaan valmiiksi.
 - **Sanat vihjeenä (uusi):** äänitä jokaiselle kirjaimelle sana, joka alkaa sillä (esim. mustikka → M). 💡-nappi soittaa sanan äänteen vihjeenä. Asetuksista kysymyksen voi aloittaa myös sanalla (“rapu” → paina R) tai vuorotellen.
 - **Omat palauteäänet (uusi):** äänitä oma ääni oikealle vastaukselle, väärälle vastaukselle ja kierroksen valmistumiselle. Oletuksena käytetään vanhoja ääniä.
-- **Ilotulitusraketti (uusi):** 100 timantilla kaupasta, laukaisu valikosta tai kaupasta.
+- **Palkintoefektit (kauppa → 🎆):** 🍬 karkkisade 50 💎, 🪩 disco 70 💎 (oma hahmo tanssii), 🚀 ilotulitusraketti 100 💎. Kertakäyttöisiä, voi ostaa useita; käyttö valikosta tai kaupasta.
 - **Merirosvo ja ilmapallot:** äänne kuuluu → valitse oikea kirjain → ilmapallo poksahtaa ja merirosvo laskeutuu alemmas; viimeisen pallon jälkeen hän putoaa mereen. Väärä vastaus ei poksahda (ei rangaistusta); toisen virheen jälkeen oikea vastaus näytetään.
 - **Kuuntele uudelleen** -nappi aina näkyvissä + valinnainen automaattitoisto 9 s välein.
 - **Kirjainten valinta päälle/pois** (⚙️, pidä pohjassa ~1 s). Valittuja kirjaimia kysytään ja vain niistä arvotaan väärät vaihtoehdot.
@@ -50,6 +50,7 @@ src/state.ts      tallennus (localStorage), tilastot
 src/audio.ts      äänitys/toisto (IndexedDB), äänitehosteet
 src/scenes.ts     kenttien grafiikka (merirosvo, lumiukko)
 src/fireworks.ts  ilotulituksen canvas-animaatio
+src/effects.ts    karkkisade ja disco
 src/avatar.ts     hahmo + esinekatalogi (ITEMS) – lisää esine lisäämällä rivi
 src/main.ts       näkymät ja pelin kulku
 ```

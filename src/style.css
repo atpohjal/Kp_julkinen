@@ -212,3 +212,16 @@ canvas.fw.out { opacity: 0; }
 .splash.on::after { animation: ring .9s ease-out forwards; }
 @keyframes drop { 0% { opacity: 1; transform: translate(0, 0); } 45% { opacity: 1; transform: translate(calc(var(--dx) * .6), -80px); } 100% { opacity: 0; transform: translate(var(--dx), 10px); } }
 @keyframes ring { 0% { opacity: 1; transform: scale(.3); } 100% { opacity: 0; transform: scale(3.2); } }
+
+/* ---------- v0.3: karkkisade ja disco */
+.fxo { position: fixed; inset: 0; z-index: 100; transition: opacity .5s; touch-action: none; }
+.fxo.out { opacity: 0; }
+.fxo canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fxo.candy { background: linear-gradient(#ff80ab, #b388ff 60%, #80d8ff); }
+.fxo.disco { background: #12002b; }
+.fxo .dancer { position: absolute; left: 50%; bottom: 8%; width: min(46vw, 220px); aspect-ratio: 240 / 300; transform: translateX(-50%); }
+.avatar.dance { animation: dance .5s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+@keyframes dance { from { transform: rotate(-7deg) translateY(0); } to { transform: rotate(7deg) translateY(-18px); } }
+.fxrow { margin-top: -4px; }
+.fxchip { background: #fff59d; }
+.hero { width: min(62vw, 32dvh); }

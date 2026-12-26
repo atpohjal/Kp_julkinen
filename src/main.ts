@@ -4,6 +4,7 @@ import {
   clipKeys, deleteClip, fxKey, getClip, playFx, playLetter, playWord, refreshClipKeys, saveClip, sfx,
   startRecording, stopAudio, wordKey, type Recording,
 } from './audio';
+import { launchCandyRain, launchDisco } from './effects';
 import { launchFireworks } from './fireworks';
 import { pirateScene, snowSvg, SNOW_PARTS, type Theme } from './scenes';
 import { ALL, CORE, isVowel, sortAlpha } from './letters';
@@ -12,7 +13,14 @@ import { accuracy, recordAnswer, replaceState, resetAll, save, state } from './s
 
 const app = document.getElementById('app')!;
 const rng = Math.random;
-const ROCKET_PRICE = 100;
+// Ostettavat palkintoefektit (kertakäyttöisiä; voi ostaa useita)
+const EFFECTS = [
+  { id: 'candy', icon: '🍬', name: 'Karkkisade', desc: 'Taivaalta sataa karkkeja!', price: 50 },
+  { id: 'disco', icon: '🪩', name: 'Disco', desc: 'Hahmosi tanssii diskossa!', price: 70 },
+  { id: 'rocket', icon: '🚀', name: 'Iso ilotulitusraketti', desc: 'Koko ruudun ilotulitus!', price: 100 },
+];
+const MIN_EFFECT_PRICE = Math.min(...EFFECTS.map((e) => e.price));
+const stockOf = (id: string) => state.stock[id] ?? 0;
 const debug = location.search.includes('debug');
 
 type Screen = 'menu' | 'game' | 'summary' | 'shop' | 'parent';
@@ -283,7 +291,7 @@ function viewMenu() {
     <button class="btn primary huge" data-act="play" data-v="snow">⛄ Lumiukko</button>
     <button class="btn primary big" data-act="play" data-v="pirate">🎈 Merirosvo</button>
     <button class="btn secondary big" data-act="shop">🛍️ Kauppa</button>
-    ${state.rockets > 0 ? `<button class="btn secondary big" data-act="launch">🎆 Ilotulitus (${state.rockets})</button>` : ''}
+    ${EFFECTS.some((e) => stockOf(e.id) > 0) ? `<div class="chips fxrow">${EFFECTS.filter((e) => stockOf(e.id) > 0).map((e) => `<button class="chip fxchip" data-act="launch" data-v="${e.id}">${e.icon} ${e.name} ×${stockOf(e.id)}</button>`).join('')}</div>` : ''}
     ${warn}
   </div>`;
 }
@@ -296,7 +304,7 @@ function viewSummary() {
     <div class="hero">${avatarSvg(avatarView(), 'jump')}</div>
     <div class="earned">💎 +${r.earned}</div>
     <p class="sub">Timantteja yhteensä: <b>${state.gems}</b></p>
-    ${state.gems >= ROCKET_PRICE ? '<p class="hint-good">Sinulla on tarpeeksi ilotulitusrakettiin! 🎆</p>' : canBuy ? '<p class="hint-good">Sinulla on tarpeeksi uuteen esineeseen!</p>' : ''}
+    ${state.gems >= MIN_EFFECT_PRICE ? '<p class="hint-good">Sinulla on tarpeeksi palkintoon! 🎁 (kauppa → 🎆)</p>' : canBuy ? '<p class="hint-good">Sinulla on tarpeeksi uuteen esineeseen!</p>' : ''}
     <button class="btn primary huge" data-act="play" data-v="${r.theme}">${r.theme === 'snow' ? '⛄' : '🎈'} Uudestaan</button>
     <button class="btn ${canBuy ? 'primary' : 'secondary'} big" data-act="shop">🛍️ Kauppa</button>
     <button class="btn ghost" data-act="menu">Valikkoon</button>
@@ -316,16 +324,16 @@ function viewShop() {
 
   let grid: string;
   if (shop.tab === 'fx') {
-    grid = `<div class="rocket-card">
-      <div class="rk">🚀</div>
-      <h3>Iso ilotulitusraketti</h3>
-      <p>Laukaisee koko ruudun ilotulituksen!</p>
-      <p class="pr">💎 ${ROCKET_PRICE} · omistat: <b>${state.rockets}</b></p>
+    grid = EFFECTS.map((e) => `<div class="rocket-card">
+      <div class="rk">${e.icon}</div>
+      <h3>${e.name}</h3>
+      <p>${e.desc}</p>
+      <p class="pr">💎 ${e.price} · omistat: <b>${stockOf(e.id)}</b></p>
       <div class="chips">
-        ${state.gems >= ROCKET_PRICE ? `<button class="btn primary" data-act="buy-rocket">Osta 💎 ${ROCKET_PRICE}</button>` : `<button class="btn disabled" disabled>Vielä ${ROCKET_PRICE - state.gems} 💎 puuttuu</button>`}
-        ${state.rockets > 0 ? '<button class="btn primary" data-act="launch">🎆 Laukaise</button>' : ''}
+        ${state.gems >= e.price ? `<button class="btn primary" data-act="buy-fx" data-v="${e.id}">Osta 💎 ${e.price}</button>` : `<button class="btn disabled" disabled>Vielä ${e.price - state.gems} 💎 puuttuu</button>`}
+        ${stockOf(e.id) > 0 ? `<button class="btn primary" data-act="launch" data-v="${e.id}">${e.icon} Käytä</button>` : ''}
       </div>
-    </div>`;
+    </div>`).join('');
   } else if (shop.tab === 'color') {
     grid = BASES.map(
       (b) => `<button class="swatch ${state.avatar.base === b.id ? 'on' : ''}" style="background:${b.color}" data-act="base" data-v="${b.id}" aria-label="${b.id}"></button>`,
@@ -612,12 +620,14 @@ async function toggleRecording(key: string, maxMs: number, advance: boolean) {
   }
 }
 
-function launch() {
-  if (state.rockets <= 0) return;
-  state.rockets--;
+function launch(id: string) {
+  if (stockOf(id) <= 0) return;
+  state.stock[id]--;
   save();
   render();
-  launchFireworks(() => render());
+  if (id === 'rocket') launchFireworks(() => render());
+  else if (id === 'candy') launchCandyRain(() => render());
+  else if (id === 'disco') launchDisco(avatarSvg(avatarView(), 'dance'), () => render());
 }
 
 app.addEventListener('click', (e) => {
@@ -627,16 +637,18 @@ app.addEventListener('click', (e) => {
   switch (el.dataset.act) {
     case 'play': theme = (v as Theme) || 'pirate'; return go('game');
     case 'hint': return onHint();
-    case 'launch': return launch();
-    case 'buy-rocket':
-      if (state.gems >= ROCKET_PRICE) {
-        state.gems -= ROCKET_PRICE;
-        state.rockets++;
+    case 'launch': return launch(v);
+    case 'buy-fx': {
+      const e = EFFECTS.find((x) => x.id === v);
+      if (e && state.gems >= e.price) {
+        state.gems -= e.price;
+        state.stock[e.id] = stockOf(e.id) + 1;
         save();
         sfx.buy();
         render();
       }
       return;
+    }
     case 'menu': return go('menu');
     case 'shop': shop.selected = null; return go('shop');
     case 'quit': return go('menu');

@@ -189,6 +189,10 @@ export const sfx = {
     noise(0.7, 0.28);
     tone(420, 0.35, 0, 'triangle', 90, 0.18);
   },
+  candy: () => tone([784, 880, 988, 1175, 1319][Math.floor(Math.random() * 5)], 0.14, 0, 'sine', undefined, 0.07),
+  kick: () => tone(160, 0.18, 0, 'sine', 45, 0.35),
+  hat: () => noise(0.05, 0.07),
+  bass: (f: number) => tone(f, 0.22, 0, 'sawtooth', undefined, 0.07),
   whistle: () => tone(320, 0.8, 0, 'sine', 1500, 0.05),
   boom: () => {
     noise(0.9, 0.32);
