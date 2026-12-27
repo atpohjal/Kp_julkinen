@@ -128,3 +128,8 @@ export function avatarSvg(av: AvatarView, cls = ''): string {
     ${it('hand')}
   </svg>`;
 }
+
+/** Pelkkä pää ja hartiat (valikkokuvake): sama hahmo rajattuna. */
+export function avatarHead(av: AvatarView, cls = ''): string {
+  return avatarSvg(av, cls).replace('viewBox="-20 -34 240 300"', 'viewBox="16 -36 168 184"');
+}

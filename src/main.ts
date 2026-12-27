@@ -1,5 +1,5 @@
 import './style.css';
-import { avatarSvg, BASES, ITEMS, itemById, SLOTS, type Slot } from './avatar';
+import { avatarHead, avatarSvg, BASES, ITEMS, itemById, SLOTS, type Slot } from './avatar';
 import {
   clipKeys, deleteClip, fxKey, getClip, playFx, playLetter, playWord, preload, refreshClipKeys, saveClip, sfx,
   startRecording, stopAudio, wordKey, type Recording,
@@ -30,7 +30,7 @@ const THEME_ICON: Record<Theme, string> = { snow: '⛄', tree: '🪓', pirate: '
 const stockOf = (id: string) => state.stock[id] ?? 0;
 const debug = location.search.includes('debug');
 
-type Screen = 'menu' | 'worlds' | 'game' | 'summary' | 'shop' | 'parent';
+type Screen = 'menu' | 'worlds' | 'avatar' | 'game' | 'summary' | 'shop' | 'parent';
 let screen: Screen = 'menu';
 let lastRendered: Screen | null = null;
 
@@ -408,6 +408,23 @@ function shopIcon() {
   </svg>`;
 }
 
+/** Päävalikon ja tuloruudun yhteinen kuvakerivi: ABC = kentät, hahmo, kauppa. */
+function menuIcons() {
+  return `<div class="bigbtns">
+      <button class="icon-big" data-act="worlds" aria-label="Pelaa"><span class="abc"><b>A</b><b>B</b><b>C</b></span><small>Pelaa</small></button>
+      <button class="icon-big" data-act="avatar" aria-label="Hahmo"><span class="avahead">${avatarHead(avatarView())}</span><small>Hahmo</small></button>
+      <button class="icon-big" data-act="shop" aria-label="Kauppa">${shopIcon()}<small>Kauppa</small></button>
+    </div>`;
+}
+
+/** Ostetut palkintoefektit pieninä painikkeina. */
+function fxRow() {
+  const own = EFFECTS.filter((e) => stockOf(e.id) > 0);
+  return own.length
+    ? `<div class="chips fxrow">${own.map((e) => `<button class="chip fxchip" data-act="launch" data-v="${e.id}">${e.icon} ${e.name} ×${stockOf(e.id)}</button>`).join('')}</div>`
+    : '';
+}
+
 function viewMenu() {
   const missing = letterStatus();
   const warn = missing.length
@@ -417,12 +434,9 @@ function viewMenu() {
     <button class="gear" id="gear" aria-label="Vanhempien asetukset">⚙️<span class="ring"></span></button>
     ${gemBadge()}
     <h1>Kirjain&shy;seikkailu</h1>
-    <div class="hero">${avatarSvg(avatarView(), 'idle')}</div>
-    <div class="bigbtns">
-      <button class="icon-big" data-act="worlds" aria-label="Pelaa"><span class="abc"><b>A</b><b>B</b><b>C</b></span><small>Pelaa</small></button>
-      <button class="icon-big" data-act="shop" aria-label="Kauppa">${shopIcon()}<small>Kauppa</small></button>
-    </div>
-    ${EFFECTS.some((e) => stockOf(e.id) > 0) ? `<div class="chips fxrow">${EFFECTS.filter((e) => stockOf(e.id) > 0).map((e) => `<button class="chip fxchip" data-act="launch" data-v="${e.id}">${e.icon} ${e.name} ×${stockOf(e.id)}</button>`).join('')}</div>` : ''}
+    <div class="hero" data-act="avatar">${avatarSvg(avatarView(), 'idle')}</div>
+    ${menuIcons()}
+    ${fxRow()}
     ${warn}
   </div>`;
 }
@@ -448,21 +462,22 @@ function viewSummary() {
     <div class="hero">${avatarSvg(avatarView(), 'jump')}</div>
     <div class="earned">💎 +${r.earned}</div>
     <p class="sub">Timantteja yhteensä: <b>${state.gems}</b></p>
-    ${state.gems >= minEffectPrice() ? '<p class="hint-good">Sinulla on tarpeeksi palkintoon! 🎁 (kauppa → 🎆)</p>' : canBuy ? '<p class="hint-good">Sinulla on tarpeeksi uuteen esineeseen!</p>' : ''}
-    <button class="btn primary huge" data-act="play" data-v="${r.theme}">${THEME_ICON[r.theme]} Uudestaan</button>
-    <button class="btn ${canBuy ? 'primary' : 'secondary'} big" data-act="shop">🛍️ Kauppa</button>
-    <button class="btn ghost" data-act="worlds">Valitse toinen kenttä</button>
+    ${state.gems >= minEffectPrice() ? '<p class="hint-good">Sinulla on tarpeeksi palkintoon! 🎁 (kauppa)</p>' : canBuy ? '<p class="hint-good">Sinulla on tarpeeksi uuteen esineeseen! (kauppa)</p>' : ''}
+    <button class="btn primary big again" data-act="play" data-v="${r.theme}">${THEME_ICON[r.theme]} ↻ Uudestaan</button>
+    ${menuIcons()}
+    ${fxRow()}
+    <button class="chip" data-act="menu">🏠</button>
   </div>`;
 }
 
-// ---- kauppa + vaatekaappi
-const shop = { tab: 'head' as Slot | 'color' | 'fx', selected: null as string | null };
+// ---- kauppa (vain ostaminen)
+const shop = { tab: 'head' as Slot | 'fx', selected: null as string | null };
 
 function viewShop() {
   const eq = { ...state.avatar.equipped };
   const sel = itemById(shop.selected);
-  if (sel) eq[sel.slot] = sel.id;
-  const tabs = [...SLOTS.map((s) => ({ id: s.slot as string, icon: s.icon })), { id: 'color', icon: '🎨' }, { id: 'fx', icon: '🎆' }]
+  if (sel) eq[sel.slot] = sel.id; // sovitus: näkyy hahmolla ennen ostoa
+  const tabs = [...SLOTS.map((s) => ({ id: s.slot as string, icon: s.icon })), { id: 'fx', icon: '🎆' }]
     .map((t) => `<button class="tab ${shop.tab === t.id ? 'on' : ''}" data-act="shop-tab" data-v="${t.id}">${t.icon}</button>`)
     .join('');
 
@@ -478,43 +493,74 @@ function viewShop() {
         ${stockOf(e.id) > 0 ? `<button class="btn primary" data-act="launch" data-v="${e.id}">${e.icon} Käytä</button>` : ''}
       </div>
     </div>`).join('');
-  } else if (shop.tab === 'color') {
-    grid = BASES.map(
-      (b) => `<button class="swatch ${state.avatar.base === b.id ? 'on' : ''}" style="background:${b.color}" data-act="base" data-v="${b.id}" aria-label="${b.id}"></button>`,
-    ).join('');
   } else {
     grid = ITEMS.filter((i) => i.slot === shop.tab)
       .map((i) => {
         const owned = state.avatar.owned.includes(i.id);
-        const worn = state.avatar.equipped[i.slot] === i.id;
-        return `<button class="card ${owned ? 'owned' : ''} ${worn ? 'worn' : ''} ${shop.selected === i.id ? 'sel' : ''}" data-act="select" data-v="${i.id}">
+        return `<button class="card ${owned ? 'owned' : ''} ${shop.selected === i.id ? 'sel' : ''}" ${owned ? 'disabled' : `data-act="select" data-v="${i.id}"`}>
           ${avatarSvg({ base: state.avatar.base, equipped: { [i.slot]: i.id } })}
           <span class="nm">${i.name}</span>
-          <span class="pr">${worn ? '✓ päällä' : owned ? 'omistat' : `💎 ${i.price}`}</span>
+          <span class="pr">${owned ? '✓ omistat' : `💎 ${i.price}`}</span>
         </button>`;
       })
       .join('');
   }
 
-  let bar = shop.tab === 'fx' ? '' : '<p class="hint">Valitse esine nähdäksesi sen hahmolla 👆</p>';
-  if (sel) {
-    const owned = state.avatar.owned.includes(sel.id);
-    const worn = state.avatar.equipped[sel.slot] === sel.id;
-    if (owned) bar = `<button class="btn primary big" data-act="wear">${worn ? 'Riisu' : 'Pue päälle'}</button>`;
-    else if (state.gems >= sel.price) bar = `<button class="btn primary big" data-act="buy">Osta 💎 ${sel.price}</button>`;
+  let bar = shop.tab === 'fx' ? '' : '<p class="hint">Valitse esine nähdäksesi sen hahmolla 👆 (pukeminen: Hahmo-valikko)</p>';
+  if (sel && !state.avatar.owned.includes(sel.id)) {
+    if (state.gems >= sel.price) bar = `<button class="btn primary big" data-act="buy">Osta 💎 ${sel.price}</button>`;
     else bar = `<button class="btn disabled big" disabled>Vielä ${sel.price - state.gems} 💎 puuttuu</button>`;
   }
 
   return `<div class="screen shop">
     <div class="topbar">
       <button class="icon-btn" data-act="menu" aria-label="Takaisin">⬅</button>
-      <button class="chip" data-act="random">🎲 Satunnainen asu</button>
+      <button class="chip" data-act="avatar">👤 Hahmo</button>
       ${gemBadge()}
     </div>
     <div class="shop-hero">${avatarSvg({ base: state.avatar.base, equipped: eq }, 'idle')}</div>
     <div class="tabs">${tabs}</div>
     <div class="grid scroll">${grid}</div>
     <div class="shop-bar">${bar}</div>
+  </div>`;
+}
+
+// ---- hahmo: pukeminen ja väri (omistetut esineet)
+const wardrobe = { tab: 'head' as Slot | 'color' };
+
+function viewAvatar() {
+  const tabs = [...SLOTS.map((s) => ({ id: s.slot as string, icon: s.icon })), { id: 'color', icon: '🎨' }]
+    .map((t) => `<button class="tab ${wardrobe.tab === t.id ? 'on' : ''}" data-act="w-tab" data-v="${t.id}">${t.icon}</button>`)
+    .join('');
+  let grid: string;
+  if (wardrobe.tab === 'color') {
+    grid = BASES.map(
+      (b) => `<button class="swatch ${state.avatar.base === b.id ? 'on' : ''}" style="background:${b.color}" data-act="base" data-v="${b.id}" aria-label="${b.id}"></button>`,
+    ).join('');
+  } else {
+    const own = ITEMS.filter((i) => i.slot === wardrobe.tab && state.avatar.owned.includes(i.id));
+    grid = own.length
+      ? own
+          .map((i) => {
+            const worn = state.avatar.equipped[i.slot] === i.id;
+            return `<button class="card owned ${worn ? 'worn' : ''}" data-act="wear-item" data-v="${i.id}">
+              ${avatarSvg({ base: state.avatar.base, equipped: { [i.slot]: i.id } })}
+              <span class="nm">${i.name}</span>
+              <span class="pr">${worn ? '✓ päällä' : 'pue'}</span>
+            </button>`;
+          })
+          .join('')
+      : `<div class="rocket-card"><div class="rk">🛍️</div><p>Ei vielä esineitä tässä.<br>Osta niitä kaupasta!</p><button class="btn primary" data-act="shop">Kauppaan</button></div>`;
+  }
+  return `<div class="screen shop avatar-screen">
+    <div class="topbar">
+      <button class="icon-btn" data-act="menu" aria-label="Takaisin">⬅</button>
+      <button class="chip" data-act="random">🎲 Satunnainen asu</button>
+      <button class="chip" data-act="shop">🛍️</button>
+    </div>
+    <div class="shop-hero">${avatarSvg(avatarView(), 'idle')}</div>
+    <div class="tabs">${tabs}</div>
+    <div class="grid scroll">${grid}</div>
   </div>`;
 }
 
@@ -667,6 +713,7 @@ function render() {
   app.innerHTML =
     screen === 'menu' ? viewMenu()
     : screen === 'worlds' ? viewWorlds()
+    : screen === 'avatar' ? viewAvatar()
     : screen === 'summary' ? viewSummary()
     : screen === 'shop' ? viewShop()
     : viewParent();
@@ -785,6 +832,15 @@ app.addEventListener('click', (e) => {
   switch (el.dataset.act) {
     case 'play': theme = (v as Theme) || 'snow'; return go('game');
     case 'worlds': return go('worlds');
+    case 'avatar': return go('avatar');
+    case 'w-tab': wardrobe.tab = v as Slot | 'color'; return render();
+    case 'wear-item': {
+      const it = itemById(v);
+      if (!it) return;
+      state.avatar.equipped[it.slot] = state.avatar.equipped[it.slot] === it.id ? null : it.id;
+      save();
+      return render();
+    }
     case 'price': {
       const [id, d] = v.split(':');
       const cur = state.settings.prices[id] ?? 50;
@@ -811,7 +867,7 @@ app.addEventListener('click', (e) => {
     case 'replay': return round ? busy(el, playPrompt(round)) : undefined;
     case 'pick': return onPick(el as HTMLButtonElement);
     // kauppa
-    case 'shop-tab': shop.tab = v as Slot | 'color' | 'fx'; shop.selected = null; return render();
+    case 'shop-tab': shop.tab = v as Slot | 'fx'; shop.selected = null; return render();
     case 'select': shop.selected = shop.selected === v ? null : v; return render();
     case 'base': state.avatar.base = v; save(); return render();
     case 'buy': {
@@ -820,15 +876,9 @@ app.addEventListener('click', (e) => {
       state.gems -= it.price;
       state.avatar.owned.push(it.id);
       state.avatar.equipped[it.slot] = it.id;
+      wardrobe.tab = it.slot; // hahmo-valikko avautuu ostetun esineen välilehdelle
       save();
       sfx.buy();
-      return render();
-    }
-    case 'wear': {
-      const it = itemById(shop.selected);
-      if (!it) return;
-      state.avatar.equipped[it.slot] = state.avatar.equipped[it.slot] === it.id ? null : it.id;
-      save();
       return render();
     }
     case 'random': {

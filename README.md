@@ -10,7 +10,8 @@ Täysi speksi: [SPEC.md](SPEC.md).
 - **Sanat vihjeenä (uusi):** äänitä jokaiselle kirjaimelle sana, joka alkaa sillä (esim. mustikka → M). 💡-nappi soittaa sanan äänteen vihjeenä. Asetuksista kysymyksen voi aloittaa myös sanalla (“rapu” → paina R) tai vuorotellen.
 - **Omat palauteäänet (uusi):** äänitä oma ääni oikealle vastaukselle, väärälle vastaukselle ja kierroksen valmistumiselle. Oletuksena käytetään vanhoja ääniä.
 - **Joulukuusi (uusi v0.4):** hahmo hakkaa kirveellä (puunpäreet lentävät, lunta putoaa oksilta), ja viimeinen isku kaataa kuusen; kanto jää jäljelle.
-- **Valikot (uusi):** päävalikossa kaksi kuvaketta: ABC = pelaa (kenttävalikko: lumiukko, joulukuusi, merirosvo) ja kauppa. Painikkeet näyttävät painalluksen heti, ja kuuntelu- ja vihjenappi ovat lukossa kunnes ääni on soinut loppuun.
+- **Hahmo-valikko (uusi v0.5):** hahmon pukeminen, väri ja satunnainen asu ovat omassa valikossaan (kuvakkeena oma hahmo; hahmoa napauttamalla pääsee myös sinne). Kauppa on pelkkää ostamista: sovita esine hahmolle ja osta, jolloin se puetaan automaattisesti.
+- **Valikot (uusi):** päävalikossa ja kentän jälkeisellä tuloruudulla samat kolme kuvaketta: ABC = pelaa (kenttävalikko: lumiukko, joulukuusi, merirosvo), hahmo ja kauppa. Painikkeet näyttävät painalluksen heti, ja kuuntelu- ja vihjenappi ovat lukossa kunnes ääni on soinut loppuun.
 - **Palkintojen hinnat säädettävissä:** ⚙️ → Muut → Palkintojen hinnat.
 - **Palkintoefektit (kauppa → 🎆):** 🍬 karkkisade 50 💎, 🪩 disco 70 💎 (oma hahmo tanssii), 🚀 ilotulitusraketti 100 💎. Kertakäyttöisiä, voi ostaa useita; käyttö valikosta tai kaupasta.
 - **Merirosvo ja ilmapallot:** äänne kuuluu → valitse oikea kirjain → ilmapallo poksahtaa ja merirosvo laskeutuu alemmas; viimeisen pallon jälkeen hän putoaa mereen. Väärä vastaus ei poksahda (ei rangaistusta); toisen virheen jälkeen oikea vastaus näytetään.
