@@ -17,6 +17,7 @@ export interface Settings {
   autoReplay: boolean;
   hints: boolean; // vihjenappi: äänteen vihjeenä sana (tai päinvastoin)
   promptMode: 'phoneme' | 'mixed' | 'word'; // alkaako kysymys äänteellä, sanalla vai vuorotellen
+  prices: Record<string, number>; // palkintoefektien hinnat timanteissa (säädettävissä asetuksista)
 }
 
 export interface State {
@@ -33,7 +34,7 @@ const KEY = 'kirjainseikkailu-v1';
 
 const defaults = (): State => ({
   version: 1,
-  settings: { enabled: [...CORE], optionCount: 3, roundSize: 10, similar: false, autoReplay: true, hints: true, promptMode: 'phoneme' },
+  settings: { enabled: [...CORE], optionCount: 3, roundSize: 10, similar: false, autoReplay: true, hints: true, promptMode: 'phoneme', prices: { candy: 50, disco: 70, rocket: 100 } },
   stats: {},
   gems: 0,
   stock: { rocket: 0, candy: 0, disco: 0 },
@@ -48,7 +49,7 @@ function merge(saved: Partial<State> | null): State {
     ...d,
     ...saved,
     version: 1,
-    settings: { ...d.settings, ...saved.settings },
+    settings: { ...d.settings, ...saved.settings, prices: { ...d.settings.prices, ...saved.settings?.prices } },
     words: { ...d.words, ...saved.words },
     stock: {
       ...d.stock,

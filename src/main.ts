@@ -1,12 +1,12 @@
 import './style.css';
 import { avatarSvg, BASES, ITEMS, itemById, SLOTS, type Slot } from './avatar';
 import {
-  clipKeys, deleteClip, fxKey, getClip, playFx, playLetter, playWord, refreshClipKeys, saveClip, sfx,
+  clipKeys, deleteClip, fxKey, getClip, playFx, playLetter, playWord, preload, refreshClipKeys, saveClip, sfx,
   startRecording, stopAudio, wordKey, type Recording,
 } from './audio';
 import { launchCandyRain, launchDisco } from './effects';
 import { launchFireworks } from './fireworks';
-import { pirateScene, snowSvg, SNOW_PARTS, type Theme } from './scenes';
+import { pirateScene, snowSvg, SNOW_PARTS, treeSvg, type Theme } from './scenes';
 import { ALL, CORE, isVowel, sortAlpha } from './letters';
 import { pickOptions, pickTarget, type RoundCtx } from './selector';
 import { accuracy, recordAnswer, replaceState, resetAll, save, state } from './state';
@@ -19,11 +19,18 @@ const EFFECTS = [
   { id: 'disco', icon: '🪩', name: 'Disco', desc: 'Hahmosi tanssii diskossa!', price: 70 },
   { id: 'rocket', icon: '🚀', name: 'Iso ilotulitusraketti', desc: 'Koko ruudun ilotulitus!', price: 100 },
 ];
-const MIN_EFFECT_PRICE = Math.min(...EFFECTS.map((e) => e.price));
+const priceOf = (e: { id: string; price: number }) => state.settings.prices[e.id] ?? e.price;
+const minEffectPrice = () => Math.min(...EFFECTS.map(priceOf));
+const WORLDS: { id: Theme; icon: string; name: string }[] = [
+  { id: 'snow', icon: '⛄', name: 'Lumiukko' },
+  { id: 'tree', icon: '🪓🎄', name: 'Joulukuusi' },
+  { id: 'pirate', icon: '🏴‍☠️', name: 'Merirosvo' },
+];
+const THEME_ICON: Record<Theme, string> = { snow: '⛄', tree: '🪓', pirate: '🎈' };
 const stockOf = (id: string) => state.stock[id] ?? 0;
 const debug = location.search.includes('debug');
 
-type Screen = 'menu' | 'game' | 'summary' | 'shop' | 'parent';
+type Screen = 'menu' | 'worlds' | 'game' | 'summary' | 'shop' | 'parent';
 let screen: Screen = 'menu';
 let lastRendered: Screen | null = null;
 
@@ -81,7 +88,9 @@ function enterGame() {
     wrong: [], locked: true, popped: 0, misses: 0, earned: 0, results: [], theme, prompt: 'ph',
   };
   lastRendered = 'game';
-  document.body.dataset.theme = theme;
+  if (theme === 'pirate') delete document.body.dataset.theme;
+  else document.body.dataset.theme = 'snow';
+  preload([...s.enabled.flatMap((l) => [l, wordKey(l)]), fxKey('ok'), fxKey('wrong'), fxKey('done')]);
   app.innerHTML = `
     <div class="screen game theme-${theme}">
       <div class="topbar">
@@ -89,7 +98,7 @@ function enterGame() {
         <div class="dots" id="dots"></div>
         ${gemBadge('gems')}
       </div>
-      <div class="stage">${theme === 'snow' ? `<div class="lift" id="lift">${snowSvg(avatarView())}</div>` : pirateScene(round.size)}</div>
+      <div class="stage" id="stage">${theme === 'pirate' ? pirateScene(round.size) : `<div class="lift" id="lift">${theme === 'tree' ? treeSvg(avatarView()) : snowSvg(avatarView())}</div>`}</div>
       <div class="ctrl">
         <button class="replay" data-act="replay">🔊 Kuuntele uudelleen</button>
         <button class="replay hint" id="hintBtn" data-act="hint" hidden>💡 Vihje</button>
@@ -149,16 +158,27 @@ function nextQuestion() {
   if (state.settings.autoReplay) replayTimer = window.setInterval(() => !r.locked && playPrompt(r), 9000);
 }
 
-function playPrompt(r: Round) {
-  if (r.prompt === 'word') void playWord(r.target);
-  else void playLetter(r.target);
+function playPrompt(r: Round): Promise<unknown> {
+  return r.prompt === 'word' ? playWord(r.target) : playLetter(r.target);
 }
 
-function onHint() {
+function onHint(): Promise<unknown> | undefined {
   const r = round;
   if (!r || r.locked) return;
-  if (r.prompt === 'ph') void playWord(r.target);
-  else void playLetter(r.target);
+  return r.prompt === 'ph' ? playWord(r.target) : playLetter(r.target);
+}
+
+/** Painike näyttää heti "painettu"-tilan ja on lukossa, kunnes ääni on soinut loppuun (ei tuplapainalluksia). */
+function busy(btn: HTMLElement, work: Promise<unknown> | undefined) {
+  if (!work) return;
+  btn.classList.add('busy');
+  (btn as HTMLButtonElement).disabled = true;
+  void Promise.race([work, new Promise((r) => setTimeout(r, 4000))]).then(() =>
+    setTimeout(() => {
+      btn.classList.remove('busy');
+      (btn as HTMLButtonElement).disabled = false;
+    }, 250),
+  );
 }
 
 const PIRATE_DROP = 26; // % hahmon korkeudesta: matka viimeiseen palloon mennessä
@@ -176,6 +196,83 @@ function pirateFall() {
     lift.style.transition = 'transform .5s ease-out';
     lift.style.transform = `translateY(${PIRATE_SPLASH - 5}%)`; // pomppaa hieman pinnalle kellumaan
   }, 700);
+}
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+const WOOD = ['#e0b87a', '#c99a5b', '#f0d29a', '#a1887f'];
+
+/** Puun päreitä lentää iskukohdasta kaarena. */
+function spawnChips(big = false) {
+  const g = document.getElementById('chips');
+  if (!g) return;
+  const n = big ? 28 : 14;
+  for (let i = 0; i < n; i++) {
+    const c = document.createElementNS(SVGNS, 'rect');
+    const h = 6 + Math.random() * 7;
+    c.setAttribute('x', '203');
+    c.setAttribute('y', String(238 + Math.random() * 16));
+    c.setAttribute('width', (2.2 + Math.random() * 2).toFixed(1));
+    c.setAttribute('height', h.toFixed(1));
+    c.setAttribute('rx', '0.8');
+    c.setAttribute('fill', WOOD[Math.floor(Math.random() * WOOD.length)]);
+    c.setAttribute('class', 'splinter');
+    c.style.setProperty('--dx', `${-(15 + Math.random() * (big ? 95 : 65))}px`);
+    c.style.setProperty('--dy', `${-(25 + Math.random() * (big ? 90 : 60))}px`);
+    c.style.setProperty('--rot', `${(Math.random() < 0.5 ? -1 : 1) * (200 + Math.random() * 400)}deg`);
+    g.appendChild(c);
+    setTimeout(() => c.remove(), 900);
+  }
+}
+
+// oksien reunat (näyttökoordinaatit), joista lumi tipahtaa
+const BRANCH_TIPS: [number, number][] = [
+  [176, 228], [190, 230], [240, 230], [254, 228], [184, 189], [196, 190], [234, 190], [247, 189], [194, 149], [206, 150], [226, 150], [237, 149],
+];
+
+/** Lunta tipahtaa oksilta joka iskulla; oksien lumi myös ohenee. */
+function dropSnow(frac: number, big = false) {
+  const g = document.getElementById('clumps');
+  if (g) {
+    const n = big ? 16 : 6;
+    for (let i = 0; i < n; i++) {
+      const [x, y] = BRANCH_TIPS[Math.floor(Math.random() * BRANCH_TIPS.length)];
+      const c = document.createElementNS(SVGNS, 'ellipse');
+      c.setAttribute('cx', (x + (Math.random() - 0.5) * 10).toFixed(1));
+      c.setAttribute('cy', (y + (Math.random() - 0.5) * 4).toFixed(1));
+      c.setAttribute('rx', (3 + Math.random() * 4).toFixed(1));
+      c.setAttribute('ry', (2.4 + Math.random() * 2.6).toFixed(1));
+      c.setAttribute('class', 'clump');
+      c.style.setProperty('--dx', `${(Math.random() - 0.5) * 22}px`);
+      c.style.setProperty('--fall', `${40 + Math.random() * 40}px`);
+      c.style.animationDelay = `${Math.random() * 0.12}s`;
+      g.appendChild(c);
+      setTimeout(() => c.remove(), 1200);
+    }
+  }
+  document.querySelectorAll<SVGElement>('.treescene .cap').forEach((el) => (el.style.opacity = String(1 - 0.8 * frac)));
+}
+
+function treeFall() {
+  if (screen !== 'game' || round?.theme !== 'tree') return;
+  document.getElementById('tree')?.classList.add('fall');
+  setTimeout(() => {
+    if (screen !== 'game') return;
+    sfx.thud();
+    const stage = document.getElementById('stage');
+    stage && restartAnim(stage, 'shake');
+    const g = document.getElementById('puffs');
+    for (let i = 0; i < 6 && g; i++) {
+      const c = document.createElementNS(SVGNS, 'circle');
+      c.setAttribute('cx', String(240 + i * 26));
+      c.setAttribute('cy', '262');
+      c.setAttribute('r', String(10 + (i % 3) * 5));
+      c.setAttribute('class', 'puff');
+      g.appendChild(c);
+      setTimeout(() => c.classList.add('on'), i * 40);
+    }
+    document.getElementById('sparkles')?.classList.add('on');
+  }, 1050);
 }
 
 function restartAnim(el: Element | null, cls: string) {
@@ -197,6 +294,24 @@ function advanceScene(fast = false) {
     const lift = document.getElementById('lift');
     if (lift) lift.style.transform = `translateY(${((r.popped / r.size) * PIRATE_DROP).toFixed(1)}%)`;
     if (r.popped >= r.size) setTimeout(pirateFall, 650);
+    return;
+  }
+  if (r.theme === 'tree') {
+    const last = r.popped >= r.size;
+    const frac = r.popped / r.size;
+    if (!fast) {
+      restartAnim(document.getElementById('axe'), 'swing');
+      restartAnim(document.getElementById('snowAv'), 'push');
+    }
+    setTimeout(() => {
+      if (screen !== 'game' || round !== r) return;
+      document.getElementById('notch')?.style.setProperty('--p', (0.08 + 0.92 * frac).toFixed(2));
+      restartAnim(document.getElementById('treeWob'), 'wobble');
+      spawnChips(last);
+      dropSnow(frac, last);
+      sfx.chop();
+      if (last) setTimeout(treeFall, 180); // viimeinen isku kaataa kuusen
+    }, fast ? 0 : 330);
     return;
   }
   const from = Math.floor((idx * SNOW_PARTS) / r.size);
@@ -274,10 +389,25 @@ function endRound() {
     playFx('done', sfx.cheer);
     screen = 'summary';
     render();
-  }, 140 * left + (r.theme === 'pirate' ? (left > 0 ? 2800 : 2000) : 1300));
+  }, 140 * left + (r.theme === 'snow' ? 1300 : left > 0 ? 2800 : 2000));
 }
 
 // ------------------------------------------------------------------ näkymät
+function shopIcon() {
+  const stripes = Array.from({ length: 6 }, (_, i) => {
+    const t0 = 16 + i * 14.67, t1 = t0 + 14.67, b0 = 8 + i * 17.33, b1 = b0 + 17.33;
+    return `<polygon points="${t0},14 ${t1},14 ${b1},44 ${b0},44" fill="${i % 2 ? '#fff' : '#e53935'}"/>`;
+  }).join('');
+  const scallops = Array.from({ length: 6 }, (_, i) => `<circle cx="${16.7 + i * 17.33}" cy="44" r="8.67" fill="${i % 2 ? '#fff' : '#e53935'}"/>`).join('');
+  return `<svg class="shopico" viewBox="0 0 120 100" aria-hidden="true">
+    <rect x="14" y="44" width="92" height="50" rx="4" fill="#ffe0b2"/>
+    ${stripes}${scallops}
+    <rect x="50" y="62" width="20" height="32" rx="3" fill="#8d6e63"/><circle cx="66" cy="78" r="1.8" fill="#ffd54f"/>
+    <rect x="21" y="58" width="23" height="20" rx="3" fill="#81d4fa"/><rect x="76" y="58" width="23" height="20" rx="3" fill="#81d4fa"/>
+    <text x="60" y="11" font-size="14" text-anchor="middle">💎</text>
+  </svg>`;
+}
+
 function viewMenu() {
   const missing = letterStatus();
   const warn = missing.length
@@ -288,11 +418,25 @@ function viewMenu() {
     ${gemBadge()}
     <h1>Kirjain&shy;seikkailu</h1>
     <div class="hero">${avatarSvg(avatarView(), 'idle')}</div>
-    <button class="btn primary huge" data-act="play" data-v="snow">⛄ Lumiukko</button>
-    <button class="btn primary big" data-act="play" data-v="pirate">🎈 Merirosvo</button>
-    <button class="btn secondary big" data-act="shop">🛍️ Kauppa</button>
+    <div class="bigbtns">
+      <button class="icon-big" data-act="worlds" aria-label="Pelaa"><span class="abc"><b>A</b><b>B</b><b>C</b></span><small>Pelaa</small></button>
+      <button class="icon-big" data-act="shop" aria-label="Kauppa">${shopIcon()}<small>Kauppa</small></button>
+    </div>
     ${EFFECTS.some((e) => stockOf(e.id) > 0) ? `<div class="chips fxrow">${EFFECTS.filter((e) => stockOf(e.id) > 0).map((e) => `<button class="chip fxchip" data-act="launch" data-v="${e.id}">${e.icon} ${e.name} ×${stockOf(e.id)}</button>`).join('')}</div>` : ''}
     ${warn}
+  </div>`;
+}
+
+function viewWorlds() {
+  return `<div class="screen worlds">
+    <div class="topbar">
+      <button class="icon-btn" data-act="menu" aria-label="Takaisin">⬅</button>
+      <span class="abc small"><b>A</b><b>B</b><b>C</b></span>
+      ${gemBadge()}
+    </div>
+    <div class="worldlist">
+      ${WORLDS.map((w) => `<button class="world w-${w.id}" data-act="play" data-v="${w.id}"><span class="we">${w.icon}</span><b>${w.name}</b></button>`).join('')}
+    </div>
   </div>`;
 }
 
@@ -304,10 +448,10 @@ function viewSummary() {
     <div class="hero">${avatarSvg(avatarView(), 'jump')}</div>
     <div class="earned">💎 +${r.earned}</div>
     <p class="sub">Timantteja yhteensä: <b>${state.gems}</b></p>
-    ${state.gems >= MIN_EFFECT_PRICE ? '<p class="hint-good">Sinulla on tarpeeksi palkintoon! 🎁 (kauppa → 🎆)</p>' : canBuy ? '<p class="hint-good">Sinulla on tarpeeksi uuteen esineeseen!</p>' : ''}
-    <button class="btn primary huge" data-act="play" data-v="${r.theme}">${r.theme === 'snow' ? '⛄' : '🎈'} Uudestaan</button>
+    ${state.gems >= minEffectPrice() ? '<p class="hint-good">Sinulla on tarpeeksi palkintoon! 🎁 (kauppa → 🎆)</p>' : canBuy ? '<p class="hint-good">Sinulla on tarpeeksi uuteen esineeseen!</p>' : ''}
+    <button class="btn primary huge" data-act="play" data-v="${r.theme}">${THEME_ICON[r.theme]} Uudestaan</button>
     <button class="btn ${canBuy ? 'primary' : 'secondary'} big" data-act="shop">🛍️ Kauppa</button>
-    <button class="btn ghost" data-act="menu">Valikkoon</button>
+    <button class="btn ghost" data-act="worlds">Valitse toinen kenttä</button>
   </div>`;
 }
 
@@ -328,9 +472,9 @@ function viewShop() {
       <div class="rk">${e.icon}</div>
       <h3>${e.name}</h3>
       <p>${e.desc}</p>
-      <p class="pr">💎 ${e.price} · omistat: <b>${stockOf(e.id)}</b></p>
+      <p class="pr">💎 ${priceOf(e)} · omistat: <b>${stockOf(e.id)}</b></p>
       <div class="chips">
-        ${state.gems >= e.price ? `<button class="btn primary" data-act="buy-fx" data-v="${e.id}">Osta 💎 ${e.price}</button>` : `<button class="btn disabled" disabled>Vielä ${e.price - state.gems} 💎 puuttuu</button>`}
+        ${state.gems >= priceOf(e) ? `<button class="btn primary" data-act="buy-fx" data-v="${e.id}">Osta 💎 ${priceOf(e)}</button>` : `<button class="btn disabled" disabled>Vielä ${priceOf(e) - state.gems} 💎 puuttuu</button>`}
         ${stockOf(e.id) > 0 ? `<button class="btn primary" data-act="launch" data-v="${e.id}">${e.icon} Käytä</button>` : ''}
       </div>
     </div>`).join('');
@@ -495,6 +639,9 @@ function viewParent() {
       <div class="row"><span>Vihjenappi 💡<br><small>äänne → soittaa sanan, sana → soittaa äänteen</small></span>${tog('opt-hints', s.hints)}</div>
       <div class="row"><span>Kysymys alkaa<br><small>Sana vaatii äänitetyn sanan kirjaimelle</small></span>${segS('opt-prompt', [['phoneme', 'Äänne'], ['mixed', 'Vuorotellen'], ['word', 'Sana']], s.promptMode)}</div>
       <hr>
+      <h3>Palkintojen hinnat (💎)</h3>
+      ${EFFECTS.map((e) => `<div class="row"><span>${e.icon} ${e.name}</span><div class="stepper"><button data-act="price" data-v="${e.id}:-10" aria-label="Vähennä">−</button><b>💎 ${priceOf(e)}</b><button data-act="price" data-v="${e.id}:10" aria-label="Lisää">+</button></div></div>`).join('')}
+      <hr>
       ${installEvent ? '<button class="btn primary" data-act="install">📲 Asenna sovellus kotinäytölle</button>' : '<p class="hint">Asenna kotinäytölle: Chrome-valikko ⋮ → <b>Asenna sovellus</b> (tai Lisää aloitusnäyttöön).</p>'}
       <div class="chips">
         <button class="chip" data-act="export">⬇ Vie varmuuskopio</button>
@@ -519,6 +666,7 @@ function render() {
   const prev = screen === lastRendered ? document.querySelector<HTMLElement>('.scroll')?.scrollTop ?? 0 : 0;
   app.innerHTML =
     screen === 'menu' ? viewMenu()
+    : screen === 'worlds' ? viewWorlds()
     : screen === 'summary' ? viewSummary()
     : screen === 'shop' ? viewShop()
     : viewParent();
@@ -635,13 +783,21 @@ app.addEventListener('click', (e) => {
   if (!el || (el as HTMLButtonElement).disabled) return;
   const v = el.dataset.v ?? '';
   switch (el.dataset.act) {
-    case 'play': theme = (v as Theme) || 'pirate'; return go('game');
-    case 'hint': return onHint();
+    case 'play': theme = (v as Theme) || 'snow'; return go('game');
+    case 'worlds': return go('worlds');
+    case 'price': {
+      const [id, d] = v.split(':');
+      const cur = state.settings.prices[id] ?? 50;
+      state.settings.prices[id] = Math.max(10, Math.min(500, cur + Number(d)));
+      save();
+      return render();
+    }
+    case 'hint': return busy(el, onHint());
     case 'launch': return launch(v);
     case 'buy-fx': {
       const e = EFFECTS.find((x) => x.id === v);
-      if (e && state.gems >= e.price) {
-        state.gems -= e.price;
+      if (e && state.gems >= priceOf(e)) {
+        state.gems -= priceOf(e);
         state.stock[e.id] = stockOf(e.id) + 1;
         save();
         sfx.buy();
@@ -651,8 +807,8 @@ app.addEventListener('click', (e) => {
     }
     case 'menu': return go('menu');
     case 'shop': shop.selected = null; return go('shop');
-    case 'quit': return go('menu');
-    case 'replay': return void (round && playPrompt(round));
+    case 'quit': return go('worlds');
+    case 'replay': return round ? busy(el, playPrompt(round)) : undefined;
     case 'pick': return onPick(el as HTMLButtonElement);
     // kauppa
     case 'shop-tab': shop.tab = v as Slot | 'color' | 'fx'; shop.selected = null; return render();
@@ -747,7 +903,11 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-refreshClipKeys().finally(render);
+refreshClipKeys().finally(() => {
+  render();
+  preload([...clipKeys]);
+});
+window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
 navigator.storage?.persist?.().catch(() => undefined);
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => undefined));

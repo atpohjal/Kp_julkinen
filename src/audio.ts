@@ -44,6 +44,7 @@ function dropUrl(l: string) {
   const u = urls.get(l);
   if (u) URL.revokeObjectURL(u);
   urls.delete(l);
+  els.delete(l);
 }
 
 export async function saveClip(l: string, blob: Blob) {
@@ -83,18 +84,46 @@ async function urlFor(key: string): Promise<string | undefined> {
   return url;
 }
 
-/** Soittaa tallenteen. channel 'fx' ei keskeytä puhetta. Palauttaa false, jos tallennetta ei ole. */
+// Audio-elementit pidetään muistissa, jotta toisto alkaa heti (ei tietokantalukua painalluksen jälkeen)
+const els = new Map<string, HTMLAudioElement>();
+
+async function elFor(key: string): Promise<HTMLAudioElement | undefined> {
+  const have = els.get(key);
+  if (have) return have;
+  const url = await urlFor(key);
+  if (!url) return undefined;
+  const el = new Audio(url);
+  el.preload = 'auto';
+  els.set(key, el);
+  return el;
+}
+
+/** Lataa äänitteet valmiiksi muistiin. */
+export function preload(keys: string[]) {
+  for (const k of keys) if (clipKeys.has(k)) void elFor(k);
+}
+
+/** Soittaa tallenteen ja palaa kun toisto loppuu. channel 'fx' ei keskeytä puhetta. false = ei tallennetta. */
 export async function playKey(key: string, channel: 'main' | 'fx' = 'main'): Promise<boolean> {
   if (channel === 'main') stopAudio();
-  const url = await urlFor(key);
-  if (!url) return false;
-  const a = new Audio(url);
+  const a = await elFor(key);
+  if (!a) return false;
   if (channel === 'main') current = a;
   else {
-    fxEl?.pause();
+    if (fxEl && fxEl !== a) fxEl.pause();
     fxEl = a;
   }
-  await a.play().catch(() => undefined);
+  a.currentTime = 0;
+  await new Promise<void>((res) => {
+    const done = () => {
+      a.removeEventListener('ended', done);
+      a.removeEventListener('pause', done);
+      res();
+    };
+    a.addEventListener('ended', done);
+    a.addEventListener('pause', done);
+    a.play().catch(done);
+  });
   return true;
 }
 
@@ -102,10 +131,14 @@ export async function playLetter(l: string): Promise<void> {
   if (await playKey(l)) return;
   // Varaääni
   if ('speechSynthesis' in window) {
-    const u = new SpeechSynthesisUtterance(l.toLowerCase());
-    u.lang = 'fi-FI';
-    u.rate = 0.7;
-    window.speechSynthesis.speak(u);
+    await new Promise<void>((res) => {
+      const u = new SpeechSynthesisUtterance(l.toLowerCase());
+      u.lang = 'fi-FI';
+      u.rate = 0.7;
+      u.onend = () => res();
+      u.onerror = () => res();
+      window.speechSynthesis.speak(u);
+    });
   }
 }
 
@@ -185,6 +218,22 @@ function noise(dur: number, vol = 0.3, start = 0) {
   }
 }
 export const sfx = {
+  unlock: () => {
+    try {
+      ctx ??= new AudioContext();
+      void ctx.resume();
+    } catch {
+      /* hiljaa */
+    }
+  },
+  chop: () => {
+    noise(0.07, 0.25);
+    tone(200, 0.09, 0, 'triangle', 90, 0.2);
+  },
+  thud: () => {
+    noise(0.55, 0.3);
+    tone(70, 0.45, 0, 'sine', 32, 0.45);
+  },
   splash: () => {
     noise(0.7, 0.28);
     tone(420, 0.35, 0, 'triangle', 90, 0.18);

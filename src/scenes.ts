@@ -1,7 +1,7 @@
 // Kenttien grafiikka (SVG). Jokainen teema on vain visuaalinen "skin" samalle kysymyslogiikalle.
 import { avatarSvg, type AvatarView } from './avatar';
 
-export type Theme = 'pirate' | 'snow';
+export type Theme = 'pirate' | 'snow' | 'tree';
 
 const BALLOON_COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', '#ec407a', '#00acc1'];
 
@@ -85,4 +85,41 @@ export function pirateScene(n: number) {
       <rect x="0" y="44" width="300" height="40" fill="#01579b"/>
     </svg></div>
   </div>`;
+}
+
+/** Joulukuusi: hahmo hakkaa kirveellä, kunnes kuusi kaatuu. */
+export function treeSvg(av: AvatarView) {
+  const avatar = avatarSvg(av).replace('<svg class="avatar ', '<svg x="40" y="147" width="100" height="125" class="avatar ');
+  const flakes = Array.from({ length: 14 }, (_, i) => {
+    const x = (i * 59) % 400;
+    const d = (i * 0.7) % 5;
+    return `<circle class="flake" cx="${x}" cy="-10" r="${1.6 + (i % 3)}" style="animation-delay:-${d.toFixed(1)}s;animation-duration:${5 + (i % 4)}s"/>`;
+  }).join('');
+  return `<svg class="snowscene treescene" viewBox="0 0 400 290" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <ellipse cx="200" cy="272" rx="198" ry="24" fill="#fff"/>
+    <ellipse cx="200" cy="276" rx="150" ry="14" fill="#e3f2fd"/>
+    <g id="snowAv">${avatar}</g>
+    <rect x="205" y="250" width="20" height="14" fill="#6d4c41"/><ellipse cx="215" cy="250" rx="10" ry="3.2" fill="#d7ccc8"/>
+    <g id="tree"><g id="treeWob"><g transform="translate(215 262) scale(.9) translate(-215 -262)">
+      <rect x="204" y="214" width="22" height="50" fill="#6d4c41"/>
+      <polygon id="notch" points="204,234 204,258 226,246" fill="#3e2723" style="transform-box:fill-box;transform-origin:0% 50%;transform:scale(var(--p,.05))"/>
+      <polygon points="215,132 170,224 260,224" fill="#2e7d32"/>
+      <polygon points="215,96 177,180 253,180" fill="#388e3c"/>
+      <polygon points="215,62 189,136 241,136" fill="#43a047"/>
+      <path class="cap" d="M190 136 Q215 126 240 136 L236 144 Q215 136 194 144Z" fill="#fff"/>
+      <path class="cap" d="M178 180 Q215 166 252 180 L246 190 Q215 178 184 190Z" fill="#fff"/>
+      <path class="cap" d="M172 222 Q215 208 258 222 L252 232 Q215 220 178 232Z" fill="#fff"/>
+      <g fill="#fff" class="cap"><ellipse cx="200" cy="120" rx="6" ry="3"/><ellipse cx="228" cy="110" rx="5" ry="2.6"/><ellipse cx="196" cy="168" rx="7" ry="3"/><ellipse cx="236" cy="172" rx="6" ry="3"/><ellipse cx="190" cy="212" rx="8" ry="3.4"/><ellipse cx="240" cy="214" rx="7" ry="3"/></g>
+    </g></g></g>
+    <g id="axe" class="axe">
+      <line x1="109" y1="238" x2="109" y2="166" stroke="#8d6e63" stroke-width="6" stroke-linecap="round"/>
+      <polygon points="100,166 118,166 124,142 94,142" fill="#b0bec5" stroke="#78909c" stroke-width="2"/>
+      <rect x="96" y="144" width="26" height="4" fill="#eceff1" opacity=".8"/>
+    </g>
+    <g id="chips"></g><g id="clumps"></g><g id="puffs"></g>
+    <g id="sparkles" class="sparkles" fill="#ffd54f" font-size="26" text-anchor="middle">
+      <text x="300" y="120">✦</text><text x="360" y="200">✦</text><text x="330" y="60">✦</text><text x="270" y="230">✦</text>
+    </g>
+    ${flakes}
+  </svg>`;
 }
