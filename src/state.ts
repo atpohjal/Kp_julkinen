@@ -26,6 +26,7 @@ export interface State {
   stats: Record<string, Stat>;
   gems: number;
   stock: Record<string, number>; // ostetut palkintoefektit: rocket / candy / disco
+  lastWorld: string; // viimeksi pelattu kenttä (kiertojärjestystä varten)
   words: Record<string, string>; // kirjaimen esimerkkisana tekstinä (vain vanhemmalle muistiksi)
   avatar: { base: string; owned: string[]; equipped: Equipped };
 }
@@ -38,6 +39,7 @@ const defaults = (): State => ({
   stats: {},
   gems: 0,
   stock: { rocket: 0, candy: 0, disco: 0 },
+  lastWorld: '',
   words: {},
   avatar: { base: 'brown', owned: [], equipped: emptyEquipped() },
 });

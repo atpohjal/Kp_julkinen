@@ -9,6 +9,9 @@ Täysi speksi: [SPEC.md](SPEC.md).
 - **Lumiukko (uusi v0.2):** oma hahmo vierittää lumipallon jokaisesta oikeasta vastauksesta, ja lumiukko kasvaa osa kerrallaan valmiiksi.
 - **Sanat vihjeenä (uusi):** äänitä jokaiselle kirjaimelle sana, joka alkaa sillä (esim. mustikka → M). 💡-nappi soittaa sanan äänteen vihjeenä. Asetuksista kysymyksen voi aloittaa myös sanalla (“rapu” → paina R) tai vuorotellen.
 - **Omat palauteäänet (uusi):** äänitä oma ääni oikealle vastaukselle, väärälle vastaukselle ja kierroksen valmistumiselle. Oletuksena käytetään vanhoja ääniä.
+- **Saippuakuplat (uusi v0.6):** kirjaimet leijuvat hitaasti isoissa kuplissa; oikea kupla puhkaistaan. Sama kysymysmekaniikka kuin muissa kentissä.
+- **Pimeä metsä (uusi v0.6):** hahmo hiihtää pimeässä metsässä; jokainen oikea vastaus sytyttää nuotion, näkyvyys kasvaa ja hahmo etenee. Viimeisen jälkeen aamu koittaa ja metsä jää taakse.
+- **Kenttien kierto (uusi v0.6):** tuloruutu ja kenttävalikko tarjoavat automaattisesti järjestyksessä seuraavan kentän (aina eri kuin viimeksi pelattu; järjestys: `src/worlds.ts`). Toisen kentän voi aina valita valikosta.
 - **Joulukuusi (uusi v0.4):** hahmo hakkaa kirveellä (puunpäreet lentävät, lunta putoaa oksilta), ja viimeinen isku kaataa kuusen; kanto jää jäljelle.
 - **Hahmo-valikko (uusi v0.5):** hahmon pukeminen, väri ja satunnainen asu ovat omassa valikossaan (kuvakkeena oma hahmo; hahmoa napauttamalla pääsee myös sinne). Kauppa on pelkkää ostamista: sovita esine hahmolle ja osta, jolloin se puetaan automaattisesti.
 - **Valikot (uusi):** päävalikossa ja kentän jälkeisellä tuloruudulla samat kolme kuvaketta: ABC = pelaa (kenttävalikko: lumiukko, joulukuusi, merirosvo), hahmo ja kauppa. Painikkeet näyttävät painalluksen heti, ja kuuntelu- ja vihjenappi ovat lukossa kunnes ääni on soinut loppuun.

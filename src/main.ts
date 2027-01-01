@@ -6,7 +6,8 @@ import {
 } from './audio';
 import { launchCandyRain, launchDisco } from './effects';
 import { launchFireworks } from './fireworks';
-import { pirateScene, snowSvg, SNOW_PARTS, treeSvg, type Theme } from './scenes';
+import { pirateScene, skiSvg, SKI_FINAL, SKI_TOTAL, snowSvg, SNOW_PARTS, treeSvg, type Theme } from './scenes';
+import { nextWorld, rotated } from './worlds';
 import { ALL, CORE, isVowel, sortAlpha } from './letters';
 import { pickOptions, pickTarget, type RoundCtx } from './selector';
 import { accuracy, recordAnswer, replaceState, resetAll, save, state } from './state';
@@ -21,12 +22,16 @@ const EFFECTS = [
 ];
 const priceOf = (e: { id: string; price: number }) => state.settings.prices[e.id] ?? e.price;
 const minEffectPrice = () => Math.min(...EFFECTS.map(priceOf));
+const BUBBLE_ICON = `<svg class="bico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#d7f0ff" stroke="#4fc3f7" stroke-width="1.6"/><ellipse cx="8.2" cy="8" rx="3.2" ry="2" fill="#fff" opacity=".9"/><circle cx="16" cy="16" r="1.6" fill="#f8bbd0"/></svg>`;
+// Kenttien järjestys kiertää: katso worlds.ts (WORLD_ORDER)
 const WORLDS: { id: Theme; icon: string; name: string }[] = [
   { id: 'snow', icon: '⛄', name: 'Lumiukko' },
   { id: 'tree', icon: '🪓🎄', name: 'Joulukuusi' },
   { id: 'pirate', icon: '🏴‍☠️', name: 'Merirosvo' },
+  { id: 'bubble', icon: BUBBLE_ICON, name: 'Saippuakuplat' },
+  { id: 'ski', icon: '🎿', name: 'Pimeä metsä' },
 ];
-const THEME_ICON: Record<Theme, string> = { snow: '⛄', tree: '🪓', pirate: '🎈' };
+const THEME_ICON: Record<Theme, string> = { snow: '⛄', tree: '🪓', pirate: '🎈', bubble: BUBBLE_ICON, ski: '🎿' };
 const stockOf = (id: string) => state.stock[id] ?? 0;
 const debug = location.search.includes('debug');
 
@@ -88,8 +93,10 @@ function enterGame() {
     wrong: [], locked: true, popped: 0, misses: 0, earned: 0, results: [], theme, prompt: 'ph',
   };
   lastRendered = 'game';
+  state.lastWorld = theme; // kiertojärjestys: seuraava tarjottava on aina eri kenttä
+  save();
   if (theme === 'pirate') delete document.body.dataset.theme;
-  else document.body.dataset.theme = 'snow';
+  else document.body.dataset.theme = theme === 'bubble' ? 'bubble' : theme === 'ski' ? 'night' : 'snow';
   preload([...s.enabled.flatMap((l) => [l, wordKey(l)]), fxKey('ok'), fxKey('wrong'), fxKey('done')]);
   app.innerHTML = `
     <div class="screen game theme-${theme}">
@@ -98,12 +105,16 @@ function enterGame() {
         <div class="dots" id="dots"></div>
         ${gemBadge('gems')}
       </div>
-      <div class="stage" id="stage">${theme === 'pirate' ? pirateScene(round.size) : `<div class="lift" id="lift">${theme === 'tree' ? treeSvg(avatarView()) : snowSvg(avatarView())}</div>`}</div>
+      <div class="stage" id="stage">${
+        theme === 'pirate' ? pirateScene(round.size)
+        : theme === 'bubble' ? '<div class="bubblefield" id="options"></div>'
+        : `<div class="lift" id="lift">${theme === 'tree' ? treeSvg(avatarView()) : theme === 'ski' ? skiSvg(avatarView(), round.size) : snowSvg(avatarView())}</div>`
+      }</div>
       <div class="ctrl">
         <button class="replay" data-act="replay">🔊 Kuuntele uudelleen</button>
         <button class="replay hint" id="hintBtn" data-act="hint" hidden>💡 Vihje</button>
       </div>
-      <div class="options" id="options"></div>
+      ${theme === 'bubble' ? '' : '<div class="options" id="options"></div>'}
     </div>`;
   updateDots();
   nextQuestion();
@@ -140,9 +151,14 @@ function nextQuestion() {
   r.locked = false;
 
   const el = document.getElementById('options')!;
-  el.className = `options n${r.options.length}`;
   if (debug) el.dataset.target = r.target;
-  el.innerHTML = r.options.map((l) => `<button class="opt" data-act="pick" data-l="${l}">${l}</button>`).join('');
+  if (r.theme === 'bubble') {
+    el.className = 'bubblefield';
+    spawnBubbles(el, r.options);
+  } else {
+    el.className = `options n${r.options.length}`;
+    el.innerHTML = r.options.map((l) => `<button class="opt" data-act="pick" data-l="${l}">${l}</button>`).join('');
+  }
   updateDots();
 
   // Kysymys alkaa äänteellä tai (jos sana on äänitetty) sanalla; vihjenappi soittaa toisen
@@ -156,6 +172,119 @@ function nextQuestion() {
 
   clearReplayTimer();
   if (state.settings.autoReplay) replayTimer = window.setInterval(() => !r.locked && playPrompt(r), 9000);
+}
+
+// ---- saippuakuplat: kirjaimet leijuvat hitaasti kuplissa, oikea kupla puhkaistaan
+interface Bub { el: HTMLElement; x: number; y: number; vx: number; vy: number; r: number }
+let bubs: Bub[] = [];
+let bubRaf = 0;
+
+function spawnBubbles(field: HTMLElement, letters: string[]) {
+  cancelAnimationFrame(bubRaf);
+  field.innerHTML = '';
+  bubs = [];
+  const W = field.clientWidth || 320;
+  const H = field.clientHeight || 420;
+  const n = letters.length;
+  const r = Math.max(38, Math.min(92, Math.sqrt((W * H * 0.3) / (n * Math.PI))));
+  for (const l of letters) {
+    let x = W / 2;
+    let y = H / 2;
+    for (let t = 0; t < 80; t++) {
+      x = r + Math.random() * Math.max(1, W - 2 * r);
+      y = r + Math.random() * Math.max(1, H - 2 * r);
+      if (bubs.every((b) => Math.hypot(b.x - x, b.y - y) > b.r + r + 6)) break;
+    }
+    const ang = Math.random() * Math.PI * 2;
+    const sp = 26 + Math.random() * 20; // hidas leijunta (px/s)
+    const el = document.createElement('button');
+    el.className = 'bubble';
+    el.dataset.act = 'pick';
+    el.dataset.l = l;
+    el.setAttribute('aria-label', l);
+    el.style.width = el.style.height = `${(2 * r).toFixed(0)}px`;
+    el.style.fontSize = `${(r * 1.05).toFixed(0)}px`;
+    el.innerHTML = `<span class="bi">${l}</span>`;
+    field.appendChild(el);
+    bubs.push({ el, x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r });
+  }
+  let last = performance.now();
+  const tick = (now: number) => {
+    if (screen !== 'game' || round?.theme !== 'bubble' || !field.isConnected) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const w = field.clientWidth;
+    const h = field.clientHeight;
+    for (const b of bubs) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); } else if (b.x > w - b.r) { b.x = w - b.r; b.vx = -Math.abs(b.vx); }
+      if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy); } else if (b.y > h - b.r) { b.y = h - b.r; b.vy = -Math.abs(b.vy); }
+    }
+    for (let i = 0; i < bubs.length; i++) {
+      for (let j = i + 1; j < bubs.length; j++) {
+        const a = bubs[i];
+        const c = bubs[j];
+        const dx = c.x - a.x;
+        const dy = c.y - a.y;
+        const d = Math.hypot(dx, dy);
+        const min = a.r + c.r;
+        if (d < min && d > 0.01) {
+          const nx = dx / d;
+          const ny = dy / d;
+          const push = (min - d) / 2;
+          a.x -= nx * push; a.y -= ny * push; c.x += nx * push; c.y += ny * push;
+          const rel = (a.vx - c.vx) * nx + (a.vy - c.vy) * ny;
+          if (rel > 0) { a.vx -= nx * rel; a.vy -= ny * rel; c.vx += nx * rel; c.vy += ny * rel; }
+        }
+      }
+    }
+    for (const b of bubs) {
+      const sp = Math.hypot(b.vx, b.vy) || 1;
+      const k = sp > 52 ? 52 / sp : sp < 22 ? 22 / sp : 1; // pidä liike hitaana mutta elävänä
+      b.vx *= k; b.vy *= k;
+      b.el.style.transform = `translate(${(b.x - b.r).toFixed(1)}px,${(b.y - b.r).toFixed(1)}px)`;
+    }
+    bubRaf = requestAnimationFrame(tick);
+  };
+  tick(performance.now());
+}
+
+// ---- pimeä metsä: oikea vastaus sytyttää nuotion, näkyvyys kasvaa ja hahmo hiihtää eteenpäin
+function setSkiScroll(sc: number) {
+  for (const [id, f] of [['nearL', 1], ['grnd', 1], ['fireL', 1], ['farL', 0.5]] as const) {
+    const e = document.getElementById(id);
+    if (e) e.style.transform = `translateX(${(-sc * f).toFixed(1)}px)`;
+  }
+}
+
+function setSkiLight(R: number) {
+  const c = document.getElementById('light');
+  if (!c) return;
+  c.setAttribute('r', String(R));
+  c.style.setProperty('r', `${R}px`);
+}
+
+function skiStep(k: number, r: Round, fast: boolean) {
+  document.getElementById(`fire${k}`)?.classList.add('lit');
+  sfx.ignite();
+  setTimeout(() => {
+    if (screen !== 'game' || round !== r) return;
+    const frac = (k + 1) / r.size;
+    setSkiScroll(frac * SKI_TOTAL);
+    setSkiLight(80 + 330 * frac);
+    if (!fast) restartAnim(document.getElementById('skier'), 'glide');
+    if (k + 1 >= r.size) setTimeout(skiDawn, fast ? 400 : 1100);
+  }, fast ? 60 : 420);
+}
+
+function skiDawn() {
+  if (screen !== 'game' || round?.theme !== 'ski') return;
+  document.getElementById('skiscene')?.classList.add('dawn'); // aamu koittaa, metsä jää taakse
+  setSkiScroll(SKI_FINAL);
+  setSkiLight(900);
+  restartAnim(document.getElementById('skier'), 'glide');
+  document.getElementById('sparkles')?.classList.add('on');
 }
 
 function playPrompt(r: Round): Promise<unknown> {
@@ -296,6 +425,14 @@ function advanceScene(fast = false) {
     if (r.popped >= r.size) setTimeout(pirateFall, 650);
     return;
   }
+  if (r.theme === 'bubble') {
+    sfx.pop();
+    return;
+  }
+  if (r.theme === 'ski') {
+    skiStep(idx, r, fast);
+    return;
+  }
   if (r.theme === 'tree') {
     const last = r.popped >= r.size;
     const frac = r.popped / r.size;
@@ -364,7 +501,7 @@ function onPick(btn: HTMLButtonElement) {
     btn.disabled = true;
     playFx('wrong');
     if (r.wrong.length >= 2) {
-      document.querySelector<HTMLElement>(`.opt[data-l="${r.target}"]`)?.classList.add('reveal');
+      document.querySelector<HTMLElement>(`[data-act="pick"][data-l="${r.target}"]`)?.classList.add('reveal');
       setTimeout(() => playPrompt(r), 500);
       finishQuestion(false);
     } else {
@@ -380,6 +517,15 @@ function endRound() {
   const left = r.size - r.popped;
   for (let i = 0; i < left; i++) setTimeout(() => screen === 'game' && advanceScene(true), 140 * i);
   if (left === 0 && r.theme === 'snow') document.getElementById('sparkles')?.classList.add('on');
+  if (r.theme === 'bubble') {
+    // loput kuplat puhkeavat kierroksen päätteeksi
+    document.querySelectorAll('.bubble:not(.right)').forEach((b, i) =>
+      setTimeout(() => {
+        b.classList.add('right');
+        if (i < 3) sfx.pop();
+      }, 120 * i),
+    );
+  }
   setTimeout(() => {
     if (screen !== 'game') return;
     const bonus = r.misses === 0 ? 5 : 0;
@@ -389,7 +535,7 @@ function endRound() {
     playFx('done', sfx.cheer);
     screen = 'summary';
     render();
-  }, 140 * left + (r.theme === 'snow' ? 1300 : left > 0 ? 2800 : 2000));
+  }, 140 * left + (r.theme === 'snow' ? 1300 : r.theme === 'bubble' ? 1500 : r.theme === 'ski' ? (left > 0 ? 3400 : 2800) : left > 0 ? 2800 : 2000));
 }
 
 // ------------------------------------------------------------------ näkymät
@@ -449,7 +595,12 @@ function viewWorlds() {
       ${gemBadge()}
     </div>
     <div class="worldlist">
-      ${WORLDS.map((w) => `<button class="world w-${w.id}" data-act="play" data-v="${w.id}"><span class="we">${w.icon}</span><b>${w.name}</b></button>`).join('')}
+      ${rotated(state.lastWorld)
+        .map((id, i) => {
+          const w = WORLDS.find((x) => x.id === id)!;
+          return `<button class="world w-${w.id} ${i === 0 ? 'next' : ''}" data-act="play" data-v="${w.id}"><span class="we">${w.icon}</span><b>${w.name}</b>${i === 0 ? '<span class="nextbadge">▶</span>' : ''}</button>`;
+        })
+        .join('')}
     </div>
   </div>`;
 }
@@ -457,16 +608,17 @@ function viewWorlds() {
 function viewSummary() {
   const r = round!;
   const canBuy = state.gems >= cheapestUnowned();
+  const nxt = WORLDS.find((w) => w.id === nextWorld(state.lastWorld))!; // kierrossa seuraava, aina eri kuin juuri pelattu
   return `<div class="screen summary">
     <h2>${r.misses === 0 ? 'Täydellistä! 🎉' : 'Hienoa! 🎉'}</h2>
     <div class="hero">${avatarSvg(avatarView(), 'jump')}</div>
     <div class="earned">💎 +${r.earned}</div>
     <p class="sub">Timantteja yhteensä: <b>${state.gems}</b></p>
     ${state.gems >= minEffectPrice() ? '<p class="hint-good">Sinulla on tarpeeksi palkintoon! 🎁 (kauppa)</p>' : canBuy ? '<p class="hint-good">Sinulla on tarpeeksi uuteen esineeseen! (kauppa)</p>' : ''}
-    <button class="btn primary big again" data-act="play" data-v="${r.theme}">${THEME_ICON[r.theme]} ↻ Uudestaan</button>
+    <button class="btn primary big again" data-act="play" data-v="${nxt.id}">${THEME_ICON[nxt.id]} ▶ ${nxt.name}</button>
     ${menuIcons()}
     ${fxRow()}
-    <button class="chip" data-act="menu">🏠</button>
+    <div class="chips"><button class="chip" data-act="play" data-v="${r.theme}">↻ ${THEME_ICON[r.theme]} Uudestaan</button><button class="chip" data-act="menu">🏠</button></div>
   </div>`;
 }
 

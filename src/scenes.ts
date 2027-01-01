@@ -1,7 +1,7 @@
 // Kenttien grafiikka (SVG). Jokainen teema on vain visuaalinen "skin" samalle kysymyslogiikalle.
 import { avatarSvg, type AvatarView } from './avatar';
 
-export type Theme = 'pirate' | 'snow' | 'tree';
+export type Theme = 'pirate' | 'snow' | 'tree' | 'bubble' | 'ski';
 
 const BALLOON_COLORS = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', '#ec407a', '#00acc1'];
 
@@ -121,5 +121,62 @@ export function treeSvg(av: AvatarView) {
       <text x="300" y="120">✦</text><text x="360" y="200">✦</text><text x="330" y="60">✦</text><text x="270" y="230">✦</text>
     </g>
     ${flakes}
+  </svg>`;
+}
+
+/** Hiihto pimeässä metsässä: jokainen oikea vastaus sytyttää nuotion, näkyvyys kasvaa ja hahmo hiihtää eteenpäin. */
+export const SKI_TOTAL = 520; // metsän läpi hiihdettävä matka (px)
+export const SKI_FINAL = SKI_TOTAL + 340; // loppu: ulos metsästä
+
+export function skiSvg(av: AvatarView, n: number) {
+  const avatar = avatarSvg(av).replace('<svg class="avatar ', '<svg x="60" y="145" width="100" height="125" class="avatar ');
+  const pine = (x: number, y: number, h: number) => {
+    const w = h * 0.5;
+    return `<g><polygon points="${x},${y - h} ${x - w * 0.55},${y - h * 0.5} ${x + w * 0.55},${y - h * 0.5}"/><polygon points="${x},${y - h * 0.75} ${x - w * 0.8},${y - h * 0.2} ${x + w * 0.8},${y - h * 0.2}"/><polygon points="${x},${y - h * 0.5} ${x - w},${y} ${x + w},${y}"/></g>`;
+  };
+  let near = '';
+  for (let i = 0, x = 170; x < SKI_TOTAL + 240; i++, x += 30 + ((i * 7) % 13)) near += pine(x, 264, 105 + ((i * 17) % 46));
+  let far = '';
+  for (let i = 0, x = 40; x < SKI_TOTAL * 0.5 + 420; i++, x += 24 + ((i * 5) % 9)) far += pine(x, 252, 58 + ((i * 11) % 30));
+  const d = SKI_TOTAL / n;
+  let fires = '';
+  for (let k = 0; k < n; k++) {
+    const x = 235 + k * d;
+    fires += `<g id="fire${k}" class="fire" transform="translate(${x.toFixed(1)} 262)">
+      <circle class="glow" r="62" cy="-12" fill="url(#glow)"/>
+      <rect x="-9" y="-5" width="18" height="5" rx="2" fill="#5d4037" transform="rotate(-12)"/>
+      <rect x="-9" y="-5" width="18" height="5" rx="2" fill="#6d4c41" transform="rotate(12)"/>
+      <g class="flame"><path d="M0 -6 C-9 -14 -5 -24 0 -32 C6 -24 9 -14 0 -6Z" fill="#ff9800"/><path d="M0 -6 C-4 -11 -2 -17 0 -21 C3 -17 4 -11 0 -6Z" fill="#ffee58"/></g>
+    </g>`;
+  }
+  const stars = Array.from({ length: 16 }, (_, i) => `<circle cx="${(i * 67) % 400}" cy="${10 + ((i * 41) % 110)}" r="${0.8 + (i % 3) * 0.5}" fill="#fff" opacity=".85"/>`).join('');
+  const bumps = Array.from({ length: Math.ceil((SKI_FINAL + 400) / 55) }, (_, i) => `<ellipse cx="${i * 55 + 20}" cy="${272 + ((i * 7) % 9)}" rx="${16 + ((i * 3) % 10)}" ry="3" fill="#fff" opacity=".7"/>`).join('');
+  return `<svg id="skiscene" class="skiscene" viewBox="0 0 400 290" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="skyN" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070b1f"/><stop offset="1" stop-color="#1b2a4e"/></linearGradient>
+      <linearGradient id="skyD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa9e6"/><stop offset=".65" stop-color="#ffd9a0"/><stop offset="1" stop-color="#ffb27a"/></linearGradient>
+      <radialGradient id="lg"><stop offset=".5" stop-color="#000"/><stop offset="1" stop-color="#fff"/></radialGradient>
+      <radialGradient id="glow"><stop offset="0" stop-color="#ffb74d" stop-opacity=".9"/><stop offset="1" stop-color="#ffb74d" stop-opacity="0"/></radialGradient>
+      <mask id="nightmask"><rect width="400" height="290" fill="#fff"/><circle id="light" class="lightc" cx="112" cy="205" r="70" fill="url(#lg)"/></mask>
+    </defs>
+    <rect width="400" height="290" fill="url(#skyN)"/>
+    <rect id="skyD" class="skyD" width="400" height="290" fill="url(#skyD)" opacity="0"/>
+    <g id="stars" class="stars">${stars}</g>
+    <circle id="sun" class="sun" cx="330" cy="330" r="34" fill="#ffe082"/>
+    <g id="farL" class="world treeF">${far}</g>
+    <path d="M0 262 Q100 248 200 256 T400 254 V290 H0Z" fill="#dfe9f3"/>
+    <g id="grnd" class="world">${bumps}</g>
+    <g id="nearL" class="world treeN">${near}</g>
+    <g id="skier" class="skier">
+      <rect x="46" y="259" width="104" height="6" rx="3" fill="#ffb300"/><path d="M150 259 Q162 256 166 252 L164 260Z" fill="#ffb300"/>
+      ${avatar}
+      <line x1="91" y1="238" x2="62" y2="266" stroke="#8d6e63" stroke-width="3" stroke-linecap="round"/>
+      <line x1="131" y1="238" x2="104" y2="268" stroke="#8d6e63" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <rect id="night" class="night" width="400" height="290" fill="#050818" opacity=".94" mask="url(#nightmask)"/>
+    <g id="fireL" class="world">${fires}</g>
+    <g id="sparkles" class="sparkles" fill="#ffd54f" font-size="26" text-anchor="middle">
+      <text x="250" y="80">✦</text><text x="340" y="120">✦</text><text x="300" y="50">✦</text><text x="210" y="140">✦</text>
+    </g>
   </svg>`;
 }

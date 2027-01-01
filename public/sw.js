@@ -1,6 +1,6 @@
 // Yksinkertainen service worker: sovellus toimii offline-tilassa.
 // Strategia: stale-while-revalidate samalle originille (päivitys tulee seuraavalla käynnistyksellä).
-const CACHE = 'kirjainseikkailu-v7';
+const CACHE = 'kirjainseikkailu-v8';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

@@ -256,3 +256,4 @@ Vähintään tuki useammalle lapselle (sisarus­mahdollisuus) – jokaisella oma
 - **v0.3:** merirosvo putoaa mereen; palkintoefektit karkkisade (50 💎) ja disco (70 💎) ilotulitusraketin (100 💎) rinnalle.
 - **v0.4:** joulukuusikenttä (kirves), ABC- ja kauppakuvakkeet + kenttävalikko, palkintojen hinnat asetuksiin, painallusanimaatiot ja nopeampi äänen toisto (äänet ladataan muistiin etukäteen).
 - **v0.5:** hahmon muokkaus eriytetty omaan valikkoonsa (kuvake = pelaajan hahmo); kauppa vain ostamiseen.
+- **v0.6:** saippuakuplakenttä, pimeä metsä -hiihtokenttä, kenttien automaattinen kierto (seuraava tarjotaan aina eri kuin edellinen).

@@ -226,6 +226,10 @@ export const sfx = {
       /* hiljaa */
     }
   },
+  ignite: () => {
+    noise(0.35, 0.2);
+    tone(180, 0.45, 0, 'sawtooth', 560, 0.07);
+  },
   chop: () => {
     noise(0.07, 0.25);
     tone(200, 0.09, 0, 'triangle', 90, 0.2);
